@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.http.HttpMethod;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -21,8 +22,14 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.server.ResponseStatusException;
 import java.math.BigDecimal;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.List;
 import java.util.UUID;
+import java.util.regex.Pattern;
+import tools.jackson.databind.json.JsonMapper;
 import static com.saravanjs.shop.dto.ShopDtos.*;
 import static org.assertj.core.api.Assertions.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
@@ -83,6 +90,83 @@ class ShopIntegrationTest {
         var approved = shop.approveInventory(stock.id());
         maker();
         return approved;
+    }
+
+    @Test
+    void postmanCollectionRequestsMatchRestApi() throws Exception {
+        clear();
+        var mvc = MockMvcBuilders.webAppContextSetup(webContext).apply(springSecurity()).build();
+        var mapper = JsonMapper.builder().build();
+        var collection = mapper.readTree(Files.readString(Path.of("postman/ShoppingCart.postman_collection.json")));
+        Map<String, String> variables = new HashMap<>();
+        variables.put("runSku", "PM-" + UUID.randomUUID());
+        var statusPattern = Pattern.compile("pm\\.response\\.to\\.have\\.status\\((\\d+)\\)");
+        var capturePattern = Pattern.compile("pm\\.collectionVariables\\.set\\(\"(\\w+)\", data\\.([\\w.\\[\\]]+)\\);");
+        int count = 0;
+        for (var folder : collection.path("item")) {
+            for (var item : folder.path("item")) {
+                var request = item.path("request");
+                var name = folder.path("name").asText() + " / " + item.path("name").asText();
+                var url = resolvePostman(request.path("url").asText().replace("{{baseUrl}}", ""), variables);
+                var builder = request(HttpMethod.valueOf(request.path("method").asText()), url);
+                var auth = request.path("auth");
+                if ("basic".equals(auth.path("type").asText())) {
+                    var username = auth.path("basic").get(0).path("value").asText();
+                    builder.with("{{makerUsername}}".equals(username)
+                            ? httpBasic("kannan", MAKER_PASSWORD) : httpBasic("rakesh", CHECKER_PASSWORD));
+                }
+                if (request.has("body")) {
+                    builder.contentType(MediaType.APPLICATION_JSON)
+                            .content(resolvePostman(request.path("body").path("raw").asText(), variables));
+                }
+                StringBuilder script = new StringBuilder();
+                for (var event : item.path("event")) {
+                    if ("test".equals(event.path("listen").asText())) {
+                        for (var line : event.path("script").path("exec")) script.append(line.asText()).append('\n');
+                    }
+                }
+                var expected = statusPattern.matcher(script);
+                assertThat(expected.find()).as(name + " declares an HTTP status").isTrue();
+                var response = mvc.perform(builder).andReturn().getResponse();
+                assertThat(response.getStatus()).as(name + ": " + response.getContentAsString())
+                        .isEqualTo(Integer.parseInt(expected.group(1)));
+                var captures = capturePattern.matcher(script);
+                while (captures.find()) {
+                    var json = mapper.readTree(response.getContentAsString());
+                    var pointer = "/" + captures.group(2).replace(".", "/").replace("[", "/").replace("]", "");
+                    assertThat(json.at(pointer).isIntegralNumber()).as(name + " captures " + pointer).isTrue();
+                    variables.put(captures.group(1), json.at(pointer).asText());
+                }
+                count++;
+            }
+        }
+        assertThat(count).isEqualTo(59);
+    }
+
+    private static String resolvePostman(String value, Map<String, String> variables) {
+        for (var variable : variables.entrySet()) value = value.replace("{{" + variable.getKey() + "}}", variable.getValue());
+        value = value.replace("{{$guid}}", UUID.randomUUID().toString());
+        assertThat(value).doesNotContain("{{");
+        return value;
+    }
+
+    @Test
+    void swaggerDocumentsApiWithoutRelaxingApiSecurity() throws Exception {
+        clear();
+        var mvc = MockMvcBuilders.webAppContextSetup(webContext).apply(springSecurity()).build();
+        mvc.perform(get("/swagger-ui.html"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/swagger-ui/index.html"));
+        mvc.perform(get("/swagger-ui/index.html")).andExpect(status().isOk());
+        mvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.info.title").value("Shopping Cart API"))
+                .andExpect(jsonPath("$.components.securitySchemes.basicAuth.scheme").value("basic"))
+                .andExpect(jsonPath("$.security[0].basicAuth").isArray())
+                .andExpect(jsonPath("$.paths['/api/products'].post['x-required-roles']").value("MAKER"))
+                .andExpect(jsonPath("$.paths['/api/orders/{orderId}/approve'].post['x-required-roles']").value("CHECKER"))
+                .andExpect(jsonPath("$.paths['/api/orders/{orderId}/items/{itemId}'].delete").exists());
+        mvc.perform(get("/api/products")).andExpect(status().isUnauthorized());
     }
 
     @Test

@@ -192,6 +192,47 @@ does not expose a seeding or impersonation REST endpoint.
 
 ## REST endpoints
 
+### Swagger UI / OpenAPI
+
+Start the application using the local passwords configured above, then open:
+
+- [Swagger UI](http://localhost:8080/swagger-ui/index.html) (also `/swagger-ui.html`)
+- [OpenAPI JSON](http://localhost:8080/v3/api-docs)
+
+Springdoc OpenAPI 3.0.2 generates the schemas directly from the Spring MVC
+controllers and DTOs. Click **Authorize**, enter `kannan` (Maker) or `rakesh`
+(Checker) and the corresponding local password, then use **Try it out**.
+Switch credentials when moving from draft operations to approval or checkout.
+The documentation is public on the local server; all `/api/**` requests still
+require authentication and service-level role checks. Authorization is not
+persisted by Swagger UI. Disable documentation in deployments where it should
+not be exposed (`springdoc.api-docs.enabled=false` and
+`springdoc.swagger-ui.enabled=false`).
+
+### Postman collection
+
+1. Import `postman/ShoppingCart.postman_collection.json` and
+   `postman/ShoppingCart.local.postman_environment.json` in Postman.
+2. Select **Shopping Cart - Local** and enter `makerPassword` and
+   `checkerPassword` as local values (the same passwords passed to the app).
+   Do not share or export the populated secrets.
+3. Open the collection and select **Run collection**. Run all six folders
+   in their defined order, with one iteration. `baseUrl` defaults to
+   `http://localhost:8080`.
+
+The 59 requests exercise every CRUD endpoint, role restrictions, input validation,
+all nine order statuses, inventory deduction/release, order totals and auditing.
+The collection captures record IDs automatically and generates a fresh product
+SKU each run. Individual requests that use IDs depend on earlier requests.
+Use a dedicated test database: disposable drafts are deleted, but approved
+products, inventory and terminal orders remain for inspection. No real payment
+or refund is performed.
+
+The integration suite checks the Swagger UI and OpenAPI contract and replays
+the collection's requests, HTTP status expectations and generated-ID captures
+against the in-memory database using MockMvc. Postman runs the additional
+JavaScript response assertions when you run the collection.
+
 Both roles can GET lists and individual records. Only Maker may POST creates,
 PUT updates or DELETE drafts. Only Checker may POST approval and checkout and PATCH lifecycle status.
 
