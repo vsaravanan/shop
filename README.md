@@ -37,12 +37,14 @@ orders (MASTER)  1 ─── N  items (DETAIL)  N ─── 1  products
 | products | id, sku, name, price, approval_flag, updated_by |
 | inventory | id, product_id, quantity, approval_flag, updated_by |
 | orders | id, customer_name, status, created_at, approval_flag, updated_by |
-| items | id, order_id, product_id, quantity, unit_price, approval_flag, updated_by |
+| items | id, order_id, product_id, quantity, unit_price, updated_by |
 
-Each entity maps the flag using `@Enumerated(EnumType.STRING)` to the
-`approval_flag` column. Supported values: `DRAFT` and `APPROVED`.
+Products, inventory and orders map the flag using `@Enumerated(EnumType.STRING)`
+to the `approval_flag` column. Supported values: `DRAFT` and `APPROVED`.
 The flag is initialized server-side, never accepted from a request DTO, and
-is returned as `approvalFlag` in every entity response.
+is returned as `approvalFlag` for those three entities. Items have no separate
+approval flag: their editability and eligibility for processing are determined
+by the master order's approval flag and status.
 
 Each of the four table rows also has an `updated_by` column exposed as
 `updatedBy` in API responses. The common mapped superclass uses Spring Data
@@ -50,7 +52,7 @@ JPA `@LastModifiedBy` and an AuditorAware backed by the authenticated user.
 The initial insert records the maker; a subsequent actual row update records
 who performed it (e.g. the checker on approval). This is the latest modifier,
 not an immutable creator or a historical audit trail. No client-supplied
-updatedBy is accepted. Reading a row does not change its audit value.
+updatedBy is accepted. Reading a row does not change its audit value. Approval changes the master order row without updating detail rows; their updatedBy keeps the last user who actually edited them.
 
 ## Maker–Checker
 
@@ -66,7 +68,7 @@ updatedBy is accepted. Reading a row does not change its audit value.
 1. Maker creates a product draft; checker approves it.
 2. Maker creates inventory for an approved product; checker approves inventory.
 3. Maker creates a draft order with items referring to approved products.
-4. Checker approves the master order and all detail items in one transaction.
+4. Checker approves the master order. The approval covers all details without copying the flag to item rows.
 5. Checker checks out the approved order. Stock must be approved and sufficient.
 
 ## Order lifecycle
@@ -83,7 +85,7 @@ Order status is independent of the Maker–Checker approval flag.
 | COMPLETED | REFUNDED |
 | CANCELLED, FAILED, REFUNDED | Terminal; no next status |
 
-A checker may approve a draft order and all its items together, or cancel the draft
+A checker may approve a draft order (covering its items), or cancel the draft
 without approving it. A cancelled draft keeps its DRAFT approval flag and cannot
 be edited. All subsequent lifecycle changes require APPROVED and the CHECKER role.
 Approval flags remain unchanged by status transitions.
@@ -139,9 +141,19 @@ API: http://localhost:8080. The demo binds to loopback by default.
 The app requires the two passwords through environment variables; there are no default passwords. Use distinct strong passwords and never use Basic auth over unencrypted external traffic.
 
 H2 data is kept in `data/shop.mv.db`. For an existing pre-approval database,
-back up your data and migrate the four tables to add and backfill approval_flag
+back up your data and migrate products, inventory and orders to add and backfill approval_flag
 and update the order status constraint before starting. If upgrading from the previous version, migrate existing CHECKED_OUT rows to COMPLETED after confirming they were fulfilled, and expand the allowed status values. Existing rows also require adding and backfilling updated_by from known audit information (or a documented historical/unknown marker) before making the column NOT NULL. The new app is tested on
 a clean schema. Production should use controlled migrations and a managed database.
+
+If upgrading from a version where items had its own approval flag, back up the
+database, stop the app, and explicitly remove the redundant column before
+restarting (Hibernate update does not drop old columns):
+
+```sql
+ALTER TABLE items DROP COLUMN IF EXISTS approval_flag;
+```
+
+Do not drop the approval_flag column from products, inventory or orders.
 
 ## REST endpoints
 

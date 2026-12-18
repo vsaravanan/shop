@@ -238,7 +238,7 @@ public class ShopService {
     public OrderResponse approveOrder(Long id) {
         var order = draft(id);
         if (order.getItems().isEmpty()) throw conflict("Cannot approve an empty order");
-        order.approve(); // Master and all details are approved in the same transaction.
+        order.approve(); // The master approval covers all details; item rows have no separate flag.
         orders.flush();
         return OrderResponse.from(order);
     }

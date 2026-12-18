@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -43,6 +44,7 @@ class ShopIntegrationTest {
         properties.add("shop.checker.password", () -> CHECKER_PASSWORD);
     }
     @Autowired ShopService shop;
+    @Autowired JdbcTemplate jdbc;
     @Autowired OrderItemRepository items;
     @Autowired WebApplicationContext webContext;
 
@@ -117,7 +119,7 @@ class ShopIntegrationTest {
                         """.formatted(p.id())))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.items[0].id").isNumber())
-                .andExpect(jsonPath("$.items[0].approvalFlag").value("DRAFT"))
+                .andExpect(jsonPath("$.items[0].approvalFlag").doesNotExist())
                 .andExpect(jsonPath("$.total").value(40.00));
         mvc.perform(post("/api/products/{id}/approve", p.id()).with(httpBasic("kannan", MAKER_PASSWORD)))
                 .andExpect(status().isForbidden());
@@ -142,7 +144,7 @@ class ShopIntegrationTest {
         mvc.perform(post("/api/orders/{id}/approve", order.id()).with(httpBasic("rakesh", CHECKER_PASSWORD)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.approvalFlag").value("APPROVED"))
-                .andExpect(jsonPath("$.items[0].approvalFlag").value("APPROVED"));
+                .andExpect(jsonPath("$.items[0].approvalFlag").doesNotExist());
         mvc.perform(post("/api/orders/{id}/checkout", order.id()).with(httpBasic("rakesh", CHECKER_PASSWORD)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("PROCESSING"));
@@ -165,7 +167,6 @@ class ShopIntegrationTest {
         var order = shop.createOrder(new OrderRequest("Alice", List.of(new ItemRequest(p.id(), 2))));
         assertThat(order.approvalFlag()).isEqualTo(ApprovalFlag.DRAFT);
         assertThat(order.items()).hasSize(1);
-        assertThat(order.items().getFirst().approvalFlag()).isEqualTo(ApprovalFlag.DRAFT);
         assertThat(shop.order(order.id()).total()).isEqualByComparingTo("25.00");
         var item = shop.createItem(order.id(), new ItemRequest(p2.id(), 1));
         assertThat(item.id()).isNotNull();
@@ -193,7 +194,7 @@ class ShopIntegrationTest {
         var approved = shop.approveOrder(order.id());
         assertThat(approved.status()).isEqualTo(OrderStatus.APPROVED);
         assertThat(approved.approvalFlag()).isEqualTo(ApprovalFlag.APPROVED);
-        assertThat(shop.order(order.id()).items()).allMatch(i -> i.approvalFlag() == ApprovalFlag.APPROVED);
+        assertThat(shop.order(order.id()).approvalFlag()).isEqualTo(ApprovalFlag.APPROVED);
         assertThat(shop.inventory(stock.id()).quantity()).isEqualTo(10);
 
         maker();
@@ -358,14 +359,27 @@ class ShopIntegrationTest {
         assertThat(shop.approveInventory(stock.id()).updatedBy()).isEqualTo("rakesh");
         var approved = shop.approveOrder(order.id());
         assertThat(approved.updatedBy()).isEqualTo("rakesh");
-        assertThat(approved.items().getFirst().updatedBy()).isEqualTo("rakesh");
-        assertThat(shop.item(order.id(), item.id()).updatedBy()).isEqualTo("rakesh");
+        assertThat(approved.items().getFirst().updatedBy()).isEqualTo("maker-two");
+        assertThat(shop.item(order.id(), item.id()).updatedBy()).isEqualTo("maker-two");
         signIn("checker-two", "CHECKER");
         assertThat(shop.checkout(order.id()).updatedBy()).isEqualTo("checker-two");
         assertThat(shop.inventory(stock.id()).updatedBy()).isEqualTo("checker-two");
         assertThat(shop.inventory(stock.id()).quantity()).isEqualTo(9);
-        assertThat(shop.item(order.id(), item.id()).updatedBy()).isEqualTo("rakesh");
+        assertThat(shop.item(order.id(), item.id()).updatedBy()).isEqualTo("maker-two");
     }
 
+    @Test
+    void onlyMasterAndIndependentEntitiesHaveApprovalColumn() {
+        var tables = jdbc.queryForList("""
+                select TABLE_NAME from INFORMATION_SCHEMA.COLUMNS
+                where TABLE_SCHEMA = 'PUBLIC' and COLUMN_NAME = 'APPROVAL_FLAG'
+                """, String.class);
+        assertThat(tables).containsExactlyInAnyOrder("PRODUCTS", "INVENTORY", "ORDERS");
+        var auditTables = jdbc.queryForList("""
+                select TABLE_NAME from INFORMATION_SCHEMA.COLUMNS
+                where TABLE_SCHEMA = 'PUBLIC' and COLUMN_NAME = 'UPDATED_BY'
+                """, String.class);
+        assertThat(auditTables).containsExactlyInAnyOrder("PRODUCTS", "INVENTORY", "ORDERS", "ITEMS");
+    }
 }
 

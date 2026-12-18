@@ -42,7 +42,7 @@ Content-Type: application/json
 POST {{base}}/orders/1/approve
 Authorization: {{maker}}
 
-### CHECKER: approve master and details
+### CHECKER: approve master (details inherit approval)
 POST {{base}}/orders/1/approve
 Authorization: {{checker}}
 

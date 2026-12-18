@@ -40,10 +40,10 @@ public final class ShopDtos {
     public record OrderStatusUpdate(@NotNull OrderStatus status) {}
 
     public record ItemResponse(Long id, Long productId, String productName,
-                               int quantity, BigDecimal unitPrice, BigDecimal subtotal, ApprovalFlag approvalFlag, String updatedBy) {
+                               int quantity, BigDecimal unitPrice, BigDecimal subtotal, String updatedBy) {
         public static ItemResponse from(OrderItem i) {
             return new ItemResponse(i.getId(), i.getProduct().getId(), i.getProduct().getName(),
-                    i.getQuantity(), i.getUnitPrice(), i.subtotal(), i.getApprovalFlag(), i.getUpdatedBy());
+                    i.getQuantity(), i.getUnitPrice(), i.subtotal(), i.getUpdatedBy());
         }
     }
 

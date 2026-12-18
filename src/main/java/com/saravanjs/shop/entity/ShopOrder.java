@@ -45,7 +45,6 @@ public class ShopOrder extends AuditableEntity {
     public void approve() {
         approvalFlag = ApprovalFlag.APPROVED;
         status = OrderStatus.APPROVED;
-        items.forEach(OrderItem::approve);
     }
 
     public void transitionTo(OrderStatus target) {
