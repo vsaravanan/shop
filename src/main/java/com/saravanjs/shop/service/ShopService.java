@@ -34,7 +34,7 @@ public class ShopService {
     @Transactional
     @PreAuthorize("hasRole('MAKER')")
     public ProductResponse createProduct(ProductRequest request) {
-        return ProductResponse.from(products.save(new Product(request.sku(), request.name(),
+        return ProductResponse.from(products.saveAndFlush(new Product(request.sku(), request.name(),
                 request.price().setScale(2, RoundingMode.UNNECESSARY))));
     }
 
@@ -45,7 +45,8 @@ public class ShopService {
         product.setSku(request.sku());
         product.setName(request.name());
         product.setPrice(request.price().setScale(2, RoundingMode.UNNECESSARY));
-        return ProductResponse.from(product); // JPA dirty checking persists the changes.
+        products.flush(); // Flush triggers @LastModifiedBy before building the response.
+        return ProductResponse.from(product);
     }
 
     @Transactional
@@ -66,7 +67,7 @@ public class ShopService {
     @Transactional
     @PreAuthorize("hasRole('MAKER')")
     public InventoryResponse createInventory(InventoryRequest request) {
-        return InventoryResponse.from(inventory.save(
+        return InventoryResponse.from(inventory.saveAndFlush(
                 new Inventory(approvedProduct(request.productId()), request.quantity())));
     }
 
@@ -75,6 +76,7 @@ public class ShopService {
     public InventoryResponse updateInventory(Long id, InventoryUpdate request) {
         var stock = draftInventory(id);
         stock.setQuantity(request.quantity());
+        inventory.flush();
         return InventoryResponse.from(stock);
     }
 
@@ -108,6 +110,7 @@ public class ShopService {
     public OrderResponse updateOrder(Long id, OrderUpdate request) {
         var order = draft(id);
         order.setCustomerName(request.customerName());
+        orders.flush();
         return OrderResponse.from(order);
     }
 
@@ -139,6 +142,7 @@ public class ShopService {
     public ItemResponse updateItem(Long orderId, Long itemId, ItemUpdate request) {
         var item = findItem(draft(orderId), itemId);
         item.setQuantity(request.quantity());
+        orders.flush();
         return ItemResponse.from(item);
     }
 
@@ -184,6 +188,7 @@ public class ShopService {
             adjustStock(order, true);
         }
         order.transitionTo(target);
+        orders.flush(); // Audits the order and any inventory rows changed by this transaction.
         return OrderResponse.from(order);
     }
 
@@ -214,6 +219,7 @@ public class ShopService {
     public ProductResponse approveProduct(Long id) {
         var product = draftProduct(id);
         product.approve();
+        products.flush();
         return ProductResponse.from(product);
     }
 
@@ -223,6 +229,7 @@ public class ShopService {
         var stock = draftInventory(id);
         approvedProduct(stock.getProduct().getId());
         stock.approve();
+        inventory.flush();
         return InventoryResponse.from(stock);
     }
 
@@ -232,6 +239,7 @@ public class ShopService {
         var order = draft(id);
         if (order.getItems().isEmpty()) throw conflict("Cannot approve an empty order");
         order.approve(); // Master and all details are approved in the same transaction.
+        orders.flush();
         return OrderResponse.from(order);
     }
 

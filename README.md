@@ -34,15 +34,23 @@ orders (MASTER)  1 ─── N  items (DETAIL)  N ─── 1  products
 
 | Table | Columns (simplified) |
 | --- | --- |
-| products | id, sku, name, price, approval_flag |
-| inventory | id, product_id, quantity, approval_flag |
-| orders | id, customer_name, status, created_at, approval_flag |
-| items | id, order_id, product_id, quantity, unit_price, approval_flag |
+| products | id, sku, name, price, approval_flag, updated_by |
+| inventory | id, product_id, quantity, approval_flag, updated_by |
+| orders | id, customer_name, status, created_at, approval_flag, updated_by |
+| items | id, order_id, product_id, quantity, unit_price, approval_flag, updated_by |
 
 Each entity maps the flag using `@Enumerated(EnumType.STRING)` to the
 `approval_flag` column. Supported values: `DRAFT` and `APPROVED`.
 The flag is initialized server-side, never accepted from a request DTO, and
 is returned as `approvalFlag` in every entity response.
+
+Each of the four table rows also has an `updated_by` column exposed as
+`updatedBy` in API responses. The common mapped superclass uses Spring Data
+JPA `@LastModifiedBy` and an AuditorAware backed by the authenticated user.
+The initial insert records the maker; a subsequent actual row update records
+who performed it (e.g. the checker on approval). This is the latest modifier,
+not an immutable creator or a historical audit trail. No client-supplied
+updatedBy is accepted. Reading a row does not change its audit value.
 
 ## Maker–Checker
 
@@ -132,7 +140,7 @@ The app requires the two passwords through environment variables; there are no d
 
 H2 data is kept in `data/shop.mv.db`. For an existing pre-approval database,
 back up your data and migrate the four tables to add and backfill approval_flag
-and update the order status constraint before starting. If upgrading from the previous version, migrate existing CHECKED_OUT rows to COMPLETED after confirming they were fulfilled, and expand the allowed status values. The new app is tested on
+and update the order status constraint before starting. If upgrading from the previous version, migrate existing CHECKED_OUT rows to COMPLETED after confirming they were fulfilled, and expand the allowed status values. Existing rows also require adding and backfilling updated_by from known audit information (or a documented historical/unknown marker) before making the column NOT NULL. The new app is tested on
 a clean schema. Production should use controlled migrations and a managed database.
 
 ## REST endpoints
@@ -187,5 +195,5 @@ Use a new SKU when repeating.
 
 Integration tests verify JPA cascade/orphans, draft CRUD, master-detail approval,
 real HTTP Basic credentials, unauthorized/forbidden requests, checkout protection,
-transactional stock rollback, all lifecycle states, and one-time stock release.
+transactional stock rollback, all lifecycle states, one-time stock release, and authenticated per-row last-modifier auditing.
 

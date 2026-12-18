@@ -12,7 +12,7 @@ import java.math.BigDecimal;
 @Entity
 @Table(name = "items", uniqueConstraints =
         @UniqueConstraint(name = "uk_order_product", columnNames = {"order_id", "product_id"}))
-public class OrderItem {
+public class OrderItem extends AuditableEntity {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 

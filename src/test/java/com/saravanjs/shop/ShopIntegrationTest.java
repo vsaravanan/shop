@@ -92,16 +92,17 @@ class ShopIntegrationTest {
         mvc.perform(post("/api/products").with(httpBasic("rakesh", CHECKER_PASSWORD))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
-                        {"sku":"HTTP","name":"HTTP product","price":25.50,"approvalFlag":"APPROVED"}
+                        {"sku":"HTTP","name":"HTTP product","price":25.50,"approvalFlag":"APPROVED","updatedBy":"spoofed"}
                         """))
                 .andExpect(status().isForbidden());
         mvc.perform(post("/api/products").with(httpBasic("kannan", MAKER_PASSWORD))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
-                        {"sku":"HTTP","name":"HTTP product","price":25.50,"approvalFlag":"APPROVED"}
+                        {"sku":"HTTP","name":"HTTP product","price":25.50,"approvalFlag":"APPROVED","updatedBy":"spoofed"}
                         """))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.approvalFlag").value("DRAFT"));
+                .andExpect(jsonPath("$.approvalFlag").value("DRAFT"))
+                .andExpect(jsonPath("$.updatedBy").value("kannan"));
         mvc.perform(post("/api/products").with(httpBasic("kannan", MAKER_PASSWORD))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
@@ -327,6 +328,43 @@ class ShopIntegrationTest {
         maker();
         assertThatThrownBy(() -> shop.updateOrder(draft.id(), new OrderUpdate("Illegal")))
                 .isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test
+    void updatedByTracksAuthenticatedMakerAndCheckerForEveryEntity() {
+        var p = draftProduct("AUDIT", "15.00");
+        assertThat(p.updatedBy()).isEqualTo("kannan");
+        signIn("maker-two", "MAKER");
+        var revised = shop.updateProduct(p.id(), new ProductRequest(p.sku(), "Revised", p.price()));
+        assertThat(revised.updatedBy()).isEqualTo("maker-two");
+        assertThat(shop.product(p.id()).updatedBy()).isEqualTo("maker-two");
+        checker();
+        assertThat(shop.approveProduct(p.id()).updatedBy()).isEqualTo("rakesh");
+        assertThat(shop.product(p.id()).updatedBy()).isEqualTo("rakesh");
+
+        maker();
+        var stock = shop.createInventory(new InventoryRequest(p.id(), 10));
+        var order = shop.createOrder(new OrderRequest("Alice", List.of(new ItemRequest(p.id(), 2))));
+        var item = order.items().getFirst();
+        assertThat(stock.updatedBy()).isEqualTo("kannan");
+        assertThat(order.updatedBy()).isEqualTo("kannan");
+        assertThat(item.updatedBy()).isEqualTo("kannan");
+        signIn("maker-two", "MAKER");
+        assertThat(shop.updateInventory(stock.id(), new InventoryUpdate(12)).updatedBy()).isEqualTo("maker-two");
+        assertThat(shop.updateOrder(order.id(), new OrderUpdate("Bob")).updatedBy()).isEqualTo("maker-two");
+        assertThat(shop.updateItem(order.id(), item.id(), new ItemUpdate(3)).updatedBy()).isEqualTo("maker-two");
+
+        checker();
+        assertThat(shop.approveInventory(stock.id()).updatedBy()).isEqualTo("rakesh");
+        var approved = shop.approveOrder(order.id());
+        assertThat(approved.updatedBy()).isEqualTo("rakesh");
+        assertThat(approved.items().getFirst().updatedBy()).isEqualTo("rakesh");
+        assertThat(shop.item(order.id(), item.id()).updatedBy()).isEqualTo("rakesh");
+        signIn("checker-two", "CHECKER");
+        assertThat(shop.checkout(order.id()).updatedBy()).isEqualTo("checker-two");
+        assertThat(shop.inventory(stock.id()).updatedBy()).isEqualTo("checker-two");
+        assertThat(shop.inventory(stock.id()).quantity()).isEqualTo(9);
+        assertThat(shop.item(order.id(), item.id()).updatedBy()).isEqualTo("rakesh");
     }
 
 }
