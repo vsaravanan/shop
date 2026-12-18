@@ -35,5 +35,9 @@ public class ProductController {
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable Long id) { service.deleteProduct(id); }
+    @PostMapping("/{id}/approve")
+    public ProductResponse approve(@PathVariable Long id) {
+        return service.approveProduct(id);
+    }
 }
 

@@ -16,6 +16,10 @@ public class OrderItem {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "approval_flag", nullable = false, length = 12)
+    private ApprovalFlag approvalFlag = ApprovalFlag.DRAFT;
+
     // DETAIL: foreign keys are owned by the item.
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "order_id", nullable = false)
@@ -45,6 +49,9 @@ public class OrderItem {
 
     public BigDecimal subtotal() {
         return unitPrice.multiply(BigDecimal.valueOf(quantity));
+    }
+    void approve() {
+        approvalFlag = ApprovalFlag.APPROVED;
     }
 }
 

@@ -19,6 +19,10 @@ public class ShopOrder {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "approval_flag", nullable = false, length = 12)
+    private ApprovalFlag approvalFlag = ApprovalFlag.DRAFT;
+
     @Column(nullable = false, length = 200)
     @Setter
     private String customerName;
@@ -38,6 +42,12 @@ public class ShopOrder {
     private List<OrderItem> items = new ArrayList<>();
 
     public List<OrderItem> getItems() { return Collections.unmodifiableList(items); }
+    public void approve() {
+        approvalFlag = ApprovalFlag.APPROVED;
+        status = OrderStatus.APPROVED;
+        items.forEach(OrderItem::approve);
+    }
+
     public void markCheckedOut() { this.status = OrderStatus.CHECKED_OUT; }
 
     public ShopOrder(String customerName) {

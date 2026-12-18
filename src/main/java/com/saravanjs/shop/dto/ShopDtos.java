@@ -16,18 +16,18 @@ public final class ShopDtos {
             @NotBlank @Size(max = 200) String name,
             @NotNull @DecimalMin("0.00") @Digits(integer = 10, fraction = 2) BigDecimal price) {}
 
-    public record ProductResponse(Long id, String sku, String name, BigDecimal price) {
+    public record ProductResponse(Long id, String sku, String name, BigDecimal price, ApprovalFlag approvalFlag) {
         public static ProductResponse from(Product p) {
-            return new ProductResponse(p.getId(), p.getSku(), p.getName(), p.getPrice());
+            return new ProductResponse(p.getId(), p.getSku(), p.getName(), p.getPrice(), p.getApprovalFlag());
         }
     }
 
     public record InventoryRequest(@NotNull @Positive Long productId,
                                    @NotNull @PositiveOrZero Integer quantity) {}
     public record InventoryUpdate(@NotNull @PositiveOrZero Integer quantity) {}
-    public record InventoryResponse(Long id, Long productId, String sku, int quantity) {
+    public record InventoryResponse(Long id, Long productId, String sku, int quantity, ApprovalFlag approvalFlag) {
         public static InventoryResponse from(Inventory i) {
-            return new InventoryResponse(i.getId(), i.getProduct().getId(), i.getProduct().getSku(), i.getQuantity());
+            return new InventoryResponse(i.getId(), i.getProduct().getId(), i.getProduct().getSku(), i.getQuantity(), i.getApprovalFlag());
         }
     }
 
@@ -39,17 +39,17 @@ public final class ShopDtos {
     public record OrderUpdate(@NotBlank @Size(max = 200) String customerName) {}
 
     public record ItemResponse(Long id, Long productId, String productName,
-                               int quantity, BigDecimal unitPrice, BigDecimal subtotal) {
+                               int quantity, BigDecimal unitPrice, BigDecimal subtotal, ApprovalFlag approvalFlag) {
         public static ItemResponse from(OrderItem i) {
             return new ItemResponse(i.getId(), i.getProduct().getId(), i.getProduct().getName(),
-                    i.getQuantity(), i.getUnitPrice(), i.subtotal());
+                    i.getQuantity(), i.getUnitPrice(), i.subtotal(), i.getApprovalFlag());
         }
     }
 
-    public record OrderResponse(Long id, String customerName, OrderStatus status,
+    public record OrderResponse(Long id, String customerName, OrderStatus status, ApprovalFlag approvalFlag,
                                 Instant createdAt, List<ItemResponse> items, BigDecimal total) {
         public static OrderResponse from(ShopOrder o) {
-            return new OrderResponse(o.getId(), o.getCustomerName(), o.getStatus(), o.getCreatedAt(),
+            return new OrderResponse(o.getId(), o.getCustomerName(), o.getStatus(), o.getApprovalFlag(), o.getCreatedAt(),
                     o.getItems().stream().map(ItemResponse::from).toList(), o.total());
         }
     }

@@ -68,5 +68,9 @@ public class OrderController {
     public OrderResponse checkout(@PathVariable Long orderId) {
         return service.checkout(orderId);
     }
+    @PostMapping("/{orderId}/approve")
+    public OrderResponse approve(@PathVariable Long orderId) {
+        return service.approveOrder(orderId);
+    }
 }
 

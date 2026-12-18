@@ -1,42 +1,67 @@
 @base = http://localhost:8080/api
+@maker = Basic kannan {{makerPassword}}
+@checker = Basic rakesh {{checkerPassword}}
 
-### Create product (change SKU if already exists)
-# @name product
+### MAKER: draft product
 POST {{base}}/products
+Authorization: {{maker}}
 Content-Type: application/json
 
 {"sku":"KB-001","name":"Keyboard","price":89.90}
 
-### Create stock (adjust productId to the returned ID)
+### CHECKER: approve product (replace IDs with actual responses)
+POST {{base}}/products/1/approve
+Authorization: {{checker}}
+
+### MAKER: draft inventory
 POST {{base}}/inventory
+Authorization: {{maker}}
 Content-Type: application/json
 
 {"productId":1,"quantity":20}
 
-### Create master and details in one call
+### CHECKER: approve inventory
+POST {{base}}/inventory/1/approve
+Authorization: {{checker}}
+
+### MAKER: draft master and details
 POST {{base}}/orders
+Authorization: {{maker}}
 Content-Type: application/json
 
 {"customerName":"Saravanan","items":[{"productId":1,"quantity":2}]}
 
-### Read order with all detail rows
-GET {{base}}/orders/1
-
-### Update detail quantity
+### MAKER: update detail while draft
 PUT {{base}}/orders/1/items/1
+Authorization: {{maker}}
 Content-Type: application/json
 
 {"quantity":3}
 
-### Checkout
+### MAKER: cannot approve (403)
+POST {{base}}/orders/1/approve
+Authorization: {{maker}}
+
+### CHECKER: approve master and details
+POST {{base}}/orders/1/approve
+Authorization: {{checker}}
+
+### MAKER: cannot edit approved order (409)
+PUT {{base}}/orders/1/items/1
+Authorization: {{maker}}
+Content-Type: application/json
+
+{"quantity":1}
+
+### CHECKER: checkout
 POST {{base}}/orders/1/checkout
+Authorization: {{checker}}
 
-### Check stock
+### CHECKER: check order and stock
+GET {{base}}/orders/1
+Authorization: {{checker}}
+
+###
 GET {{base}}/inventory/1
-
-### List products
-GET {{base}}/products
-
-### List orders
-GET {{base}}/orders
+Authorization: {{checker}}
 

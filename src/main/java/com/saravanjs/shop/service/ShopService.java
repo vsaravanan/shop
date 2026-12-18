@@ -5,6 +5,7 @@ import com.saravanjs.shop.repo.*;
 import lombok.RequiredArgsConstructor;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -16,6 +17,7 @@ import static com.saravanjs.shop.dto.ShopDtos.*;
 @Service
 @Transactional(readOnly = true)
 @RequiredArgsConstructor
+@PreAuthorize("hasAnyRole('MAKER', 'CHECKER')")
 public class ShopService {
     private final ProductRepository products;
     private final InventoryRepository inventory;
@@ -30,14 +32,16 @@ public class ShopService {
     }
 
     @Transactional
+    @PreAuthorize("hasRole('MAKER')")
     public ProductResponse createProduct(ProductRequest request) {
         return ProductResponse.from(products.save(new Product(request.sku(), request.name(),
                 request.price().setScale(2, RoundingMode.UNNECESSARY))));
     }
 
     @Transactional
+    @PreAuthorize("hasRole('MAKER')")
     public ProductResponse updateProduct(Long id, ProductRequest request) {
-        var product = findProduct(id);
+        var product = draftProduct(id);
         product.setSku(request.sku());
         product.setName(request.name());
         product.setPrice(request.price().setScale(2, RoundingMode.UNNECESSARY));
@@ -45,8 +49,9 @@ public class ShopService {
     }
 
     @Transactional
+    @PreAuthorize("hasRole('MAKER')")
     public void deleteProduct(Long id) {
-        products.delete(findProduct(id));
+        products.delete(draftProduct(id));
     }
 
     public List<InventoryResponse> inventory() {
@@ -59,21 +64,24 @@ public class ShopService {
     }
 
     @Transactional
+    @PreAuthorize("hasRole('MAKER')")
     public InventoryResponse createInventory(InventoryRequest request) {
         return InventoryResponse.from(inventory.save(
-                new Inventory(findProduct(request.productId()), request.quantity())));
+                new Inventory(approvedProduct(request.productId()), request.quantity())));
     }
 
     @Transactional
+    @PreAuthorize("hasRole('MAKER')")
     public InventoryResponse updateInventory(Long id, InventoryUpdate request) {
-        var stock = inventory.lockById(id).orElseThrow(() -> notFound("Inventory", id));
+        var stock = draftInventory(id);
         stock.setQuantity(request.quantity());
         return InventoryResponse.from(stock);
     }
 
     @Transactional
+    @PreAuthorize("hasRole('MAKER')")
     public void deleteInventory(Long id) {
-        inventory.delete(inventory.lockById(id).orElseThrow(() -> notFound("Inventory", id)));
+        inventory.delete(draftInventory(id));
     }
 
     public List<OrderResponse> orders() {
@@ -85,6 +93,7 @@ public class ShopService {
     }
 
     @Transactional
+    @PreAuthorize("hasRole('MAKER')")
     public OrderResponse createOrder(OrderRequest request) {
         var order = new ShopOrder(request.customerName());
         if (request.items() != null) {
@@ -95,6 +104,7 @@ public class ShopService {
     }
 
     @Transactional
+    @PreAuthorize("hasRole('MAKER')")
     public OrderResponse updateOrder(Long id, OrderUpdate request) {
         var order = draft(id);
         order.setCustomerName(request.customerName());
@@ -102,6 +112,7 @@ public class ShopService {
     }
 
     @Transactional
+    @PreAuthorize("hasRole('MAKER')")
     public void deleteOrder(Long id) {
         orders.delete(draft(id));
     }
@@ -115,6 +126,7 @@ public class ShopService {
     }
 
     @Transactional
+    @PreAuthorize("hasRole('MAKER')")
     public ItemResponse createItem(Long orderId, ItemRequest request) {
         var order = draft(orderId);
         add(order, request);
@@ -123,6 +135,7 @@ public class ShopService {
     }
 
     @Transactional
+    @PreAuthorize("hasRole('MAKER')")
     public ItemResponse updateItem(Long orderId, Long itemId, ItemUpdate request) {
         var item = findItem(draft(orderId), itemId);
         item.setQuantity(request.quantity());
@@ -130,15 +143,19 @@ public class ShopService {
     }
 
     @Transactional
+    @PreAuthorize("hasRole('MAKER')")
     public void deleteItem(Long orderId, Long itemId) {
         var order = draft(orderId);
         order.removeItem(findItem(order, itemId)); // orphanRemoval deletes the child row.
     }
 
     @Transactional
+    @PreAuthorize("hasRole('CHECKER')")
     public OrderResponse checkout(Long id) {
-        var order = draft(id);
-        if (order.getItems().isEmpty()) throw conflict("Cannot checkout an empty cart");
+        var order = orders.lockById(id).orElseThrow(() -> notFound("Order", id));
+        if (order.getStatus() != OrderStatus.APPROVED || order.getApprovalFlag() != ApprovalFlag.APPROVED) {
+            throw conflict("Only approved orders can be checked out");
+        }
 
         // Lock inventory rows in consistent product-ID order to prevent overselling.
         var sortedItems = order.getItems().stream()
@@ -146,6 +163,9 @@ public class ShopService {
         for (var item : sortedItems) {
             var stock = inventory.lockByProductId(item.getProduct().getId())
                     .orElseThrow(() -> conflict("No inventory for product " + item.getProduct().getId()));
+            if (stock.getApprovalFlag() != ApprovalFlag.APPROVED) {
+                throw conflict("Inventory has not been approved for product " + item.getProduct().getId());
+            }
             if (stock.getQuantity() < item.getQuantity()) {
                 throw conflict("Insufficient stock for product " + item.getProduct().getId());
             }
@@ -154,6 +174,56 @@ public class ShopService {
         order.markCheckedOut();
         // One transaction commits all inventory deductions and the status, or rolls all back.
         return OrderResponse.from(order);
+    }
+
+    @Transactional
+    @PreAuthorize("hasRole('CHECKER')")
+    public ProductResponse approveProduct(Long id) {
+        var product = draftProduct(id);
+        product.approve();
+        return ProductResponse.from(product);
+    }
+
+    @Transactional
+    @PreAuthorize("hasRole('CHECKER')")
+    public InventoryResponse approveInventory(Long id) {
+        var stock = draftInventory(id);
+        approvedProduct(stock.getProduct().getId());
+        stock.approve();
+        return InventoryResponse.from(stock);
+    }
+
+    @Transactional
+    @PreAuthorize("hasRole('CHECKER')")
+    public OrderResponse approveOrder(Long id) {
+        var order = draft(id);
+        if (order.getItems().isEmpty()) throw conflict("Cannot approve an empty order");
+        order.approve(); // Master and all details are approved in the same transaction.
+        return OrderResponse.from(order);
+    }
+
+    private Product draftProduct(Long id) {
+        var product = products.lockById(id).orElseThrow(() -> notFound("Product", id));
+        requireDraft(product.getApprovalFlag(), "Product");
+        return product;
+    }
+
+    private Product approvedProduct(Long id) {
+        var product = findProduct(id);
+        if (product.getApprovalFlag() != ApprovalFlag.APPROVED) {
+            throw conflict("Product " + id + " must be approved first");
+        }
+        return product;
+    }
+
+    private Inventory draftInventory(Long id) {
+        var stock = inventory.lockById(id).orElseThrow(() -> notFound("Inventory", id));
+        requireDraft(stock.getApprovalFlag(), "Inventory");
+        return stock;
+    }
+
+    private static void requireDraft(ApprovalFlag flag, String entity) {
+        if (flag != ApprovalFlag.DRAFT) throw conflict("Only draft " + entity + " records can be changed");
     }
 
     private Product findProduct(Long id) {
@@ -166,6 +236,7 @@ public class ShopService {
 
     private ShopOrder draft(Long id) {
         var order = orders.lockById(id).orElseThrow(() -> notFound("Order", id));
+        requireDraft(order.getApprovalFlag(), "Order");
         if (order.getStatus() != OrderStatus.DRAFT) throw conflict("Only draft orders can be changed");
         return order;
     }
@@ -174,7 +245,7 @@ public class ShopService {
         if (order.getItems().stream().anyMatch(i -> i.getProduct().getId().equals(request.productId()))) {
             throw conflict("Product is already in the cart; update the existing item instead");
         }
-        order.addItem(findProduct(request.productId()), request.quantity());
+        order.addItem(approvedProduct(request.productId()), request.quantity());
     }
 
     private OrderItem findItem(ShopOrder order, Long id) {

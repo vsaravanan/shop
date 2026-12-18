@@ -14,6 +14,10 @@ public class Inventory {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "approval_flag", nullable = false, length = 12)
+    private ApprovalFlag approvalFlag = ApprovalFlag.DRAFT;
+
     @OneToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "product_id", nullable = false, unique = true)
     private Product product;
@@ -25,6 +29,9 @@ public class Inventory {
     public Inventory(Product product, int quantity) {
         this.product = product;
         this.quantity = quantity;
+    }
+    public void approve() {
+        approvalFlag = ApprovalFlag.APPROVED;
     }
 }
 

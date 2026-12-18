@@ -1,135 +1,163 @@
-# Shopping Cart - Java 25 / Spring Boot / JPA
+# Shopping Cart — Java 25 / Spring Boot / JPA
 
-A REST API demonstrating CRUD and the JPA master-detail pattern.
+A REST API demonstrating CRUD, JPA master-detail relationships and a Maker–Checker approval flow.
 
 ## Stack
 
 - JDK 25, Maven, Spring Boot 4.0.6
-- Spring MVC, Spring Data JPA, Hibernate, Bean Validation
-- Lombok (Spring Boot-managed version, compile-time annotation processing)
-- H2 database (persistent local file for development; in-memory for tests)
+- Spring MVC, Spring Data JPA, Hibernate, Bean Validation, Lombok
+- Spring Security (HTTP Basic and service-level role authorization)
+- H2 persistent database for local use; in-memory database for tests
 
-## Package structure
+## Packages
 
 ```text
 com.saravanjs.shop
-��� ShopApplication.java
-��� config       # Global REST exception handler
-��� controller   # REST endpoints
-��� dto          # Request/response records
-��� entity       # JPA entities and order status
-��� repo         # Spring Data JPA repositories
-��� service      # Transactional business logic
+├── ShopApplication.java
+├── config       # Security and REST exception handling
+├── controller   # REST endpoints
+├── dto          # Request/response records
+├── entity       # JPA entities, approval flag and order lifecycle
+├── repo         # Spring Data JPA repositories
+└── service      # Transactional business operations
 ```
-
-## Lombok
-
-Entities use `@Getter`, targeted `@Setter`, and protected `@NoArgsConstructor`.
-Controllers and the service use `@RequiredArgsConstructor` for constructor injection.
-Custom domain constructors and master-detail collection methods remain explicit.
-Avoid `@Data` on JPA entities to keep equality and string traversal of lazy relationships under control.
 
 ## Entity relationships
 
-```
-orders (MASTER)          items (DETAIL)           products
-+----------------+       +----------------+       +----------------+
-| id PK          | 1   N | id PK          | N   1 | id PK          |
-| customer_name  |-------| order_id FK    |-------| sku UNIQUE     |
-| status         |       | product_id FK  |       | name           |
-| created_at     |       | quantity       |       | price          |
-+----------------+       | unit_price     |       +----------------+
-                         +----------------+               | 1
-                                                          | 0..1
-                                                  +----------------+
-                                                  | inventory      |
-                                                  | id PK          |
-                                                  | product_id FK  |
-                                                  | quantity       |
-                                                  +----------------+
+```text
+orders (MASTER)  1 ─── N  items (DETAIL)  N ─── 1  products
+                                                     │ 1
+                                                     │
+                                                     │ 0..1
+                                                 inventory
 ```
 
-- **ShopOrder** is the aggregate root/master. Its collection of OrderItem objects
-  is mapped with `@OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true)`.
-- **OrderItem** is the detail, owning the order and product foreign keys with `@ManyToOne`.
-- **Inventory** references one product using `@OneToOne` and a unique foreign key.
-- Both the master and its details are saved together in a single transaction.
-- Removing a detail from the master's collection deletes its database row.
-- Deleting a draft order also deletes its detail rows, not the referenced products.
-- Item unit prices are copied from the product on insertion. Order totals and line
-  subtotals are calculated with BigDecimal, not stored separately.
-- Draft carts do not reserve inventory. Checkout locks inventory in product-ID order
-  and deducts stock atomically. Insufficient stock rolls back the entire checkout.
-- Completed orders are read-only. No authentication, payment, shipping, or tax is implemented.
+| Table | Columns (simplified) |
+| --- | --- |
+| products | id, sku, name, price, approval_flag |
+| inventory | id, product_id, quantity, approval_flag |
+| orders | id, customer_name, status, created_at, approval_flag |
+| items | id, order_id, product_id, quantity, unit_price, approval_flag |
 
-## Run on Windows PowerShell
+Each entity maps the flag using `@Enumerated(EnumType.STRING)` to the
+`approval_flag` column. Supported values: `DRAFT` and `APPROVED`.
+The flag is initialized server-side, never accepted from a request DTO, and
+is returned as `approvalFlag` in every entity response.
+
+## Maker–Checker
+
+| Operation | Maker (kannan) | Checker (rakesh) |
+| --- | --- | --- |
+| Read records | Yes | Yes |
+| Create drafts | Yes | No |
+| Edit/delete drafts | Yes | No |
+| Approve product, inventory or order | No | Yes |
+| Checkout approved order | No | Yes |
+| Edit/delete approved records | No | No |
+
+1. Maker creates a product draft; checker approves it.
+2. Maker creates inventory for an approved product; checker approves inventory.
+3. Maker creates a draft order with items referring to approved products.
+4. Checker approves the master order and all detail items in one transaction.
+5. Checker checks out the approved order. Stock must be approved and sufficient.
+
+Order statuses: `DRAFT → APPROVED → CHECKED_OUT`. Its approval flag stays APPROVED
+after checkout. Items cannot be approved independently of their master order.
+A checkout automatically deducts approved inventory in one transaction; this
+system-controlled stock reduction does not require another maker-checker action.
+Approved rows cannot be amended or deleted in this demo; a production amendment/
+restocking workflow should use new change requests and an audit/history model.
+
+Spring Security uses authenticated HTTP Basic credentials and method-level
+`@PreAuthorize` rules. Users have distinct roles. This is a local lab, not a
+production authentication or maker/checker audit system. It does not yet support
+submission, rejection, revision history, identity/time approval audit or Keycloak.
+
+## JPA behavior
+
+- `ShopOrder` owns its `OrderItem` details via
+  `@OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true)`.
+- `OrderItem` owns order/product foreign keys. Inventory has a unique product FK.
+- Saving a master cascades its details. Deleting a draft master deletes details, not products.
+- Removing a detail deletes the orphan row; item prices are copied from the catalog.
+- Pessimistic locks serialize draft edits/approval and inventory deduction.
+- Order totals use BigDecimal. Insufficient stock rolls back the entire checkout.
+- Lombok uses targeted getters/setters and protected no-arg constructors for JPA;
+  controllers and services use `@RequiredArgsConstructor`.
+
+## Run locally (Windows PowerShell)
 
 ```powershell
 $env:JAVA_HOME = 'C:\java\jdk25'
 $env:Path = "$env:JAVA_HOME\bin;$env:Path"
-java -version
 mvn clean test
+$env:SHOP_MAKER_PASSWORD = Read-Host -MaskInput 'Set a local maker password'
+$env:SHOP_CHECKER_PASSWORD = Read-Host -MaskInput 'Set a local checker password'
 mvn spring-boot:run
 ```
 
-If Maven cannot access the network on this machine, its existing local cache can be used:
+Offline cache on this machine:
 
 ```powershell
-mvn -o '-Dmaven.repo.local=C:\mavenrepo20' test
-mvn -o '-Dmaven.repo.local=C:\mavenrepo20' spring-boot:run
+mvn -o '-Dmaven.repo.local=C:\mavenrepo20' clean package
+# Set both SHOP_*_PASSWORD environment variables as above before running.
+java -jar target/shop-0.0.1-SNAPSHOT.jar
 ```
 
-The API listens on http://localhost:8080. H2 saves data to `data/shop.mv.db`.
-This is a development database and schema setup; for production, use database migrations
-and a managed database. Collection endpoints are unpaginated for simplicity.
+API: http://localhost:8080. The demo binds to loopback by default.
+The app requires the two passwords through environment variables; there are no default passwords. Use distinct strong passwords and never use Basic auth over unencrypted external traffic.
 
-## CRUD endpoints
+H2 data is kept in `data/shop.mv.db`. For an existing pre-approval database,
+back up your data and migrate the four tables to add and backfill approval_flag
+and update the order status constraint before starting. The new app is tested on
+a clean schema. Production should use controlled migrations and a managed database.
 
-| Resource | Create | Read | Update | Delete |
-|---|---|---|---|---|
-| Products | POST /api/products | GET /api/products[/{id}] | PUT /api/products/{id} | DELETE /api/products/{id} |
-| Inventory | POST /api/inventory | GET /api/inventory[/{id}] | PUT /api/inventory/{id} | DELETE /api/inventory/{id} |
-| Orders | POST /api/orders | GET /api/orders[/{id}] | PUT /api/orders/{id} | DELETE /api/orders/{id} |
-| Items | POST /api/orders/{id}/items | GET /api/orders/{id}/items[/{itemId}] | PUT /api/orders/{id}/items/{itemId} | DELETE /api/orders/{id}/items/{itemId} |
+## REST endpoints
 
-Additional operation: POST /api/orders/{id}/checkout.
+Both roles can GET lists and individual records. Only Maker may POST creates,
+PUT updates or DELETE drafts. Only Checker may POST approval and checkout.
 
-Orders support nested items on creation. Update the order header and individual items
-via their dedicated PUT routes. A product can occur once per order. Updates to inventory
-and detail rows change quantities, not their parent relationships.
+| Resource | Base path | Approval |
+| --- | --- | --- |
+| Products | /api/products | POST /api/products/{id}/approve |
+| Inventory | /api/inventory | POST /api/inventory/{id}/approve |
+| Orders | /api/orders | POST /api/orders/{id}/approve |
+| Order items | /api/orders/{id}/items | Approved with order |
 
-## Example workflow
+Additional operation: POST /api/orders/{id}/checkout (Checker only).
+Use `shopping-cart.http` with an HTTP client to run the sequence end to end. Set the private client variables makerPassword and checkerPassword locally; do not commit them.
 
-Use IntelliJ IDEA HTTP Client or VS Code REST Client with `shopping-cart.http`,
-or run the following commands in PowerShell after starting the app:
+Example PowerShell:
 
 ```powershell
 $api = 'http://localhost:8080/api'
-$p = Invoke-RestMethod "$api/products" -Method Post -ContentType 'application/json' -Body '{"sku":"KB-001","name":"Keyboard","price":89.90}'
-$stock = Invoke-RestMethod "$api/inventory" -Method Post -ContentType 'application/json' -Body (@{productId=$p.id;quantity=20} | ConvertTo-Json)
-$order = Invoke-RestMethod "$api/orders" -Method Post -ContentType 'application/json' -Body (@{customerName='Saravanan';items=@(@{productId=$p.id;quantity=2})} | ConvertTo-Json -Depth 4)
-$order | ConvertTo-Json -Depth 5
-$itemId = $order.items[0].id
-Invoke-RestMethod "$api/orders/$($order.id)/items/$itemId" -Method Put -ContentType 'application/json' -Body '{"quantity":3}'
-Invoke-RestMethod "$api/orders/$($order.id)/checkout" -Method Post
-Invoke-RestMethod "$api/inventory/$($stock.id)"
+$maker = @{ Authorization = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(("kannan:" + $env:SHOP_MAKER_PASSWORD))) }
+$checker = @{ Authorization = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(("rakesh:" + $env:SHOP_CHECKER_PASSWORD))) }
+$p = Invoke-RestMethod "$api/products" -Headers $maker -Method Post -ContentType 'application/json' -Body '{"sku":"KB-001","name":"Keyboard","price":89.90}'
+Invoke-RestMethod "$api/products/$($p.id)/approve" -Headers $checker -Method Post
+$stock = Invoke-RestMethod "$api/inventory" -Headers $maker -Method Post -ContentType 'application/json' -Body (@{productId=$p.id;quantity=20} | ConvertTo-Json)
+Invoke-RestMethod "$api/inventory/$($stock.id)/approve" -Headers $checker -Method Post
+$order = Invoke-RestMethod "$api/orders" -Headers $maker -Method Post -ContentType 'application/json' -Body (@{customerName='Saravanan';items=@(@{productId=$p.id;quantity=2})} | ConvertTo-Json -Depth 4)
+Invoke-RestMethod "$api/orders/$($order.id)/approve" -Headers $checker -Method Post
+Invoke-RestMethod "$api/orders/$($order.id)/checkout" -Headers $checker -Method Post
+Invoke-RestMethod "$api/inventory/$($stock.id)" -Headers $checker
 ```
 
-Expected stock after checkout: 17. Expected order total: 269.70.
-Use a new unique SKU when repeating the example.
+Expected stock after checkout: 18. Expected total: 179.80.
+Use a new SKU when repeating.
 
 ## HTTP status codes
 
-- 201 Created - new entity/detail
-- 200 OK - successful reads, updates and checkout
-- 204 No Content - successful deletion
-- 400 Bad Request - invalid or missing fields
-- 404 Not Found - nonexistent entity or item not belonging to the requested order
-- 409 Conflict - duplicate SKU/inventory/item, insufficient stock, checked-out
-  order mutation, or a database foreign-key restriction
+- 201 Created; 200 OK; 204 No Content
+- 400 Bad Request — validation
+- 401 Unauthorized — missing/invalid credentials
+- 403 Forbidden — wrong role
+- 404 Not Found — missing entity or detail
+- 409 Conflict — invalid flag/state, unapproved product/stock, duplicate, or insufficient stock
 
 ## Tests
 
-`mvn test` runs Spring Boot integration tests against an isolated H2 database.
-Tests cover CRUD, cascaded inserts and deletes, price snapshots, checkout, rollback, and REST request validation.
+Integration tests verify JPA cascade/orphans, draft CRUD, master-detail approval,
+real HTTP Basic credentials, unauthorized/forbidden requests, checkout protection,
+and transactional stock rollback.
 
