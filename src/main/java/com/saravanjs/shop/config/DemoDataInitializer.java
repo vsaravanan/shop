@@ -11,6 +11,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Profile;
+import org.springframework.core.env.Environment;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -39,6 +40,7 @@ public class DemoDataInitializer implements ApplicationRunner {
     private final OrderRepository orders;
     private final OrderItemRepository items;
     private final UserDetailsService users;
+    private final Environment environment;
     private final PlatformTransactionManager transactionManager;
 
     @Override
@@ -131,6 +133,7 @@ public class DemoDataInitializer implements ApplicationRunner {
     // Trusted internal startup fixture, not an HTTP login or impersonation endpoint.
     // The configured accounts supply the authorities; no passwords are embedded here.
     private void actAs(String username) {
+        if (environment.matchesProfiles("local-noauth")) return;
         var user = users.loadUserByUsername(username);
         var context = SecurityContextHolder.createEmptyContext();
         context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(

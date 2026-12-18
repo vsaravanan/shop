@@ -2,6 +2,14 @@
 
 A REST API demonstrating CRUD, JPA master-detail relationships and a Maker–Checker approval flow.
 
+
+how to run
+
+Go to Run "ShopApplication"
+Edit Environment variables
+include this
+SHOP_MAKER_PASSWORD=maker; SHOP_CHECKER_PASSWORD=checker
+
 ## Stack
 
 - JDK 25, Maven, Spring Boot 4.0.6
@@ -141,6 +149,26 @@ java -jar target/shop-0.0.1-SNAPSHOT.jar
 
 API: http://localhost:8080. The demo binds to loopback by default.
 The app requires the two passwords through environment variables; there are no default passwords. Use distinct strong passwords and never use Basic auth over unencrypted external traffic.
+
+### Temporary local testing without login
+
+For local development only, activate `local-noauth` (instead of the normal
+profile) when you do not need to test Maker-Checker authorization:
+
+```powershell
+mvn spring-boot:run '-Dspring-boot.run.profiles=local-noauth'
+# Or in IntelliJ, set Active profiles to local-noauth.
+```
+
+This profile does not require password variables, disables login and method-level
+role enforcement, and records `updatedBy=system` for new or changed rows.
+Business rules (draft/approval, state transitions and stock checks) still apply.
+It refuses a web-server bind address other than 127.0.0.1 and rejects non-loopback
+and cross-origin requests. Never expose this profile through a proxy or deploy
+it to shared environments. Use `local-noauth,demo` to populate an empty local
+database in this mode. To restore normal authentication, remove `local-noauth`
+and configure both passwords again. The existing Postman security assertions
+are intended for the normal secured profile, not this temporary mode.
 
 H2 data is kept in `data/shop.mv.db`. For an existing pre-approval database,
 back up your data and migrate products, inventory and orders to add and backfill approval_flag

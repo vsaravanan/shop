@@ -5,6 +5,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.data.domain.AuditorAware;
 import org.springframework.data.auditing.DateTimeProvider;
 import org.springframework.data.jpa.repository.config.EnableJpaAuditing;
+import org.springframework.core.env.Environment;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -22,7 +23,10 @@ public class JpaAuditConfig {
     }
 
     @Bean
-    AuditorAware<String> currentAuditor() {
+    AuditorAware<String> currentAuditor(Environment environment) {
+        if (environment.matchesProfiles("local-noauth")) {
+            return () -> Optional.of("system");
+        }
         return () -> Optional.ofNullable(SecurityContextHolder.getContext().getAuthentication())
                 .filter(Authentication::isAuthenticated)
                 .filter(auth -> !(auth instanceof AnonymousAuthenticationToken))

@@ -7,12 +7,17 @@ import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 import org.springdoc.core.customizers.OpenApiCustomizer;
 
 @Configuration
 public class OpenApiConfig {
     @Bean
-    OpenAPI shoppingCartApi() {
+    OpenAPI shoppingCartApi(Environment environment) {
+        if (environment.matchesProfiles("local-noauth")) {
+            return new OpenAPI().info(new Info().title("Shopping Cart API - Local Test Mode").version("1.0")
+                    .description("Local testing only: no login or role checks. All writes are audited as system."));
+        }
         return new OpenAPI()
                 .info(new Info().title("Shopping Cart API").version("1.0")
                         .description("JPA master-detail shopping cart with Maker (kannan) and Checker (rakesh). "
@@ -24,8 +29,12 @@ public class OpenApiConfig {
     }
 
     @Bean
-    OpenApiCustomizer documentRoles() {
+    OpenApiCustomizer documentRoles(Environment environment) {
         return api -> api.getPaths().forEach((path, item) -> item.readOperationsMap().forEach((method, operation) -> {
+            if (environment.matchesProfiles("local-noauth")) {
+                operation.setDescription("Local testing mode: no login required; updates are audited as system.");
+                return;
+            }
             String roles = switch (method) {
                 case GET -> "MAKER or CHECKER";
                 case PATCH -> "CHECKER";
