@@ -37,6 +37,7 @@ public final class ShopDtos {
     public record OrderRequest(@NotBlank @Size(max = 200) String customerName,
                                List<@NotNull @Valid ItemRequest> items) {}
     public record OrderUpdate(@NotBlank @Size(max = 200) String customerName) {}
+    public record OrderStatusUpdate(@NotNull OrderStatus status) {}
 
     public record ItemResponse(Long id, Long productId, String productName,
                                int quantity, BigDecimal unitPrice, BigDecimal subtotal, ApprovalFlag approvalFlag) {

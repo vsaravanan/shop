@@ -64,6 +64,11 @@ public class OrderController {
         service.deleteItem(orderId, itemId);
     }
 
+    @PatchMapping("/{orderId}/status")
+    public OrderResponse updateStatus(@PathVariable Long orderId, @Valid @RequestBody OrderStatusUpdate body) {
+        return service.updateOrderStatus(orderId, body);
+    }
+
     @PostMapping("/{orderId}/checkout")
     public OrderResponse checkout(@PathVariable Long orderId) {
         return service.checkout(orderId);

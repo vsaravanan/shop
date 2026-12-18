@@ -144,7 +144,14 @@ class ShopIntegrationTest {
                 .andExpect(jsonPath("$.items[0].approvalFlag").value("APPROVED"));
         mvc.perform(post("/api/orders/{id}/checkout", order.id()).with(httpBasic("rakesh", CHECKER_PASSWORD)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("CHECKED_OUT"));
+                .andExpect(jsonPath("$.status").value("PROCESSING"));
+        mvc.perform(patch("/api/orders/{id}/status", order.id()).with(httpBasic("kannan", MAKER_PASSWORD))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"COMPLETED\"}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(patch("/api/orders/{id}/status", order.id()).with(httpBasic("rakesh", CHECKER_PASSWORD))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"COMPLETED\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("COMPLETED"));
         mvc.perform(get("/api/inventory/{id}", stock.id()).with(httpBasic("kannan", MAKER_PASSWORD)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.quantity").value(2));
@@ -194,7 +201,7 @@ class ShopIntegrationTest {
         assertThatThrownBy(() -> shop.deleteOrder(order.id())).isInstanceOf(ResponseStatusException.class);
         checker();
         var result = shop.checkout(order.id());
-        assertThat(result.status()).isEqualTo(OrderStatus.CHECKED_OUT);
+        assertThat(result.status()).isEqualTo(OrderStatus.PROCESSING);
         assertThat(result.approvalFlag()).isEqualTo(ApprovalFlag.APPROVED);
         assertThat(result.total()).isEqualByComparingTo("45.00");
         assertThat(shop.inventory(stock.id()).quantity()).isEqualTo(7);
@@ -261,5 +268,66 @@ class ShopIntegrationTest {
         assertThatThrownBy(() -> shop.checkout(order.id())).isInstanceOf(ResponseStatusException.class);
         assertThat(shop.inventory(stock.id()).quantity()).isEqualTo(4);
     }
+    @Test
+    void pendingHoldProcessingCompletedRefundedLifecycle() {
+        var p = product("LIFECYCLE", "9.00");
+        var stock = approvedStock(p.id(), 10);
+        var order = shop.createOrder(new OrderRequest("Alice", List.of(new ItemRequest(p.id(), 2))));
+        checker();
+        assertThatThrownBy(() -> shop.updateOrderStatus(order.id(), new OrderStatusUpdate(OrderStatus.APPROVED)))
+                .isInstanceOf(ResponseStatusException.class);
+        shop.approveOrder(order.id());
+
+        maker();
+        assertThatThrownBy(() -> shop.updateOrderStatus(order.id(), new OrderStatusUpdate(OrderStatus.PENDING)))
+                .isInstanceOf(AccessDeniedException.class);
+        checker();
+        assertThat(shop.updateOrderStatus(order.id(), new OrderStatusUpdate(OrderStatus.PENDING)).status())
+                .isEqualTo(OrderStatus.PENDING);
+        assertThat(shop.updateOrderStatus(order.id(), new OrderStatusUpdate(OrderStatus.ON_HOLD)).status())
+                .isEqualTo(OrderStatus.ON_HOLD);
+        assertThatThrownBy(() -> shop.checkout(order.id())).isInstanceOf(ResponseStatusException.class);
+        shop.updateOrderStatus(order.id(), new OrderStatusUpdate(OrderStatus.PENDING));
+        assertThat(shop.checkout(order.id()).status()).isEqualTo(OrderStatus.PROCESSING);
+        assertThat(shop.inventory(stock.id()).quantity()).isEqualTo(8);
+        var complete = shop.updateOrderStatus(order.id(), new OrderStatusUpdate(OrderStatus.COMPLETED));
+        assertThat(complete.status()).isEqualTo(OrderStatus.COMPLETED);
+        assertThat(complete.approvalFlag()).isEqualTo(ApprovalFlag.APPROVED);
+        var refunded = shop.updateOrderStatus(order.id(), new OrderStatusUpdate(OrderStatus.REFUNDED));
+        assertThat(refunded.status()).isEqualTo(OrderStatus.REFUNDED);
+        assertThat(shop.inventory(stock.id()).quantity()).isEqualTo(8);
+        assertThatThrownBy(() -> shop.updateOrderStatus(order.id(), new OrderStatusUpdate(OrderStatus.PROCESSING)))
+                .isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test
+    void cancellationAndFailureReleaseReservedInventoryJustOnce() {
+        var p = product("RELEASE", "10.00");
+        var stock = approvedStock(p.id(), 7);
+        for (var terminal : List.of(OrderStatus.CANCELLED, OrderStatus.FAILED)) {
+            maker();
+            var order = shop.createOrder(new OrderRequest("Alice", List.of(new ItemRequest(p.id(), 3))));
+            checker();
+            shop.approveOrder(order.id());
+            shop.updateOrderStatus(order.id(), new OrderStatusUpdate(OrderStatus.PROCESSING));
+            assertThat(shop.inventory(stock.id()).quantity()).isEqualTo(4);
+            assertThat(shop.updateOrderStatus(order.id(), new OrderStatusUpdate(terminal)).status())
+                    .isEqualTo(terminal);
+            assertThat(shop.inventory(stock.id()).quantity()).isEqualTo(7);
+            assertThatThrownBy(() -> shop.updateOrderStatus(order.id(), new OrderStatusUpdate(terminal)))
+                    .isInstanceOf(ResponseStatusException.class);
+            assertThat(shop.inventory(stock.id()).quantity()).isEqualTo(7);
+        }
+        maker();
+        var draft = shop.createOrder(new OrderRequest("Draft", List.of(new ItemRequest(p.id(), 1))));
+        checker();
+        var cancelled = shop.updateOrderStatus(draft.id(), new OrderStatusUpdate(OrderStatus.CANCELLED));
+        assertThat(cancelled.approvalFlag()).isEqualTo(ApprovalFlag.DRAFT);
+        assertThat(shop.inventory(stock.id()).quantity()).isEqualTo(7);
+        maker();
+        assertThatThrownBy(() -> shop.updateOrder(draft.id(), new OrderUpdate("Illegal")))
+                .isInstanceOf(ResponseStatusException.class);
+    }
+
 }
 

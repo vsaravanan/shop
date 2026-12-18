@@ -52,7 +52,7 @@ is returned as `approvalFlag` in every entity response.
 | Create drafts | Yes | No |
 | Edit/delete drafts | Yes | No |
 | Approve product, inventory or order | No | Yes |
-| Checkout approved order | No | Yes |
+| Checkout and change order lifecycle status | No | Yes |
 | Edit/delete approved records | No | No |
 
 1. Maker creates a product draft; checker approves it.
@@ -61,17 +61,40 @@ is returned as `approvalFlag` in every entity response.
 4. Checker approves the master order and all detail items in one transaction.
 5. Checker checks out the approved order. Stock must be approved and sufficient.
 
-Order statuses: `DRAFT → APPROVED → CHECKED_OUT`. Its approval flag stays APPROVED
-after checkout. Items cannot be approved independently of their master order.
-A checkout automatically deducts approved inventory in one transaction; this
-system-controlled stock reduction does not require another maker-checker action.
+## Order lifecycle
+
+Order status is independent of the Maker–Checker approval flag.
+
+| Current status | Allowed next statuses |
+| --- | --- |
+| DRAFT | APPROVED (dedicated approve endpoint), CANCELLED |
+| APPROVED | PENDING, ON_HOLD, PROCESSING, CANCELLED, FAILED |
+| PENDING | ON_HOLD, PROCESSING, CANCELLED, FAILED |
+| ON_HOLD | PENDING, CANCELLED, FAILED |
+| PROCESSING | COMPLETED, CANCELLED, FAILED |
+| COMPLETED | REFUNDED |
+| CANCELLED, FAILED, REFUNDED | Terminal; no next status |
+
+A checker may approve a draft order and all its items together, or cancel the draft
+without approving it. A cancelled draft keeps its DRAFT approval flag and cannot
+be edited. All subsequent lifecycle changes require APPROVED and the CHECKER role.
+Approval flags remain unchanged by status transitions.
+
+POST /api/orders/{id}/checkout or PATCH status PROCESSING starts processing and
+deducts approved inventory in one transaction. A hold must be released to PENDING
+before processing. Cancelling or failing a PROCESSING order releases stock exactly
+once; other cancellation/failure transitions do not alter inventory. Failed checkout
+rolls back all changes and retains the previous order status.
+COMPLETED represents fulfillment, while REFUNDED records an externally confirmed
+refund (no payment gateway or physical return/restock is simulated).
+
 Approved rows cannot be amended or deleted in this demo; a production amendment/
 restocking workflow should use new change requests and an audit/history model.
 
 Spring Security uses authenticated HTTP Basic credentials and method-level
 `@PreAuthorize` rules. Users have distinct roles. This is a local lab, not a
 production authentication or maker/checker audit system. It does not yet support
-submission, rejection, revision history, identity/time approval audit or Keycloak.
+submission/rejection details, revision history, identity/time approval audit or Keycloak.
 
 ## JPA behavior
 
@@ -109,13 +132,13 @@ The app requires the two passwords through environment variables; there are no d
 
 H2 data is kept in `data/shop.mv.db`. For an existing pre-approval database,
 back up your data and migrate the four tables to add and backfill approval_flag
-and update the order status constraint before starting. The new app is tested on
+and update the order status constraint before starting. If upgrading from the previous version, migrate existing CHECKED_OUT rows to COMPLETED after confirming they were fulfilled, and expand the allowed status values. The new app is tested on
 a clean schema. Production should use controlled migrations and a managed database.
 
 ## REST endpoints
 
 Both roles can GET lists and individual records. Only Maker may POST creates,
-PUT updates or DELETE drafts. Only Checker may POST approval and checkout.
+PUT updates or DELETE drafts. Only Checker may POST approval and checkout and PATCH lifecycle status.
 
 | Resource | Base path | Approval |
 | --- | --- | --- |
@@ -124,7 +147,11 @@ PUT updates or DELETE drafts. Only Checker may POST approval and checkout.
 | Orders | /api/orders | POST /api/orders/{id}/approve |
 | Order items | /api/orders/{id}/items | Approved with order |
 
-Additional operation: POST /api/orders/{id}/checkout (Checker only).
+Additional operations (Checker only):
+
+- POST /api/orders/{id}/checkout — starts PROCESSING and deducts stock.
+- PATCH /api/orders/{id}/status — body e.g. {"status":"COMPLETED"}.
+  Approval must use the dedicated /approve endpoint. Invalid transitions return 409.
 Use `shopping-cart.http` with an HTTP client to run the sequence end to end. Set the private client variables makerPassword and checkerPassword locally; do not commit them.
 
 Example PowerShell:
@@ -140,6 +167,7 @@ Invoke-RestMethod "$api/inventory/$($stock.id)/approve" -Headers $checker -Metho
 $order = Invoke-RestMethod "$api/orders" -Headers $maker -Method Post -ContentType 'application/json' -Body (@{customerName='Saravanan';items=@(@{productId=$p.id;quantity=2})} | ConvertTo-Json -Depth 4)
 Invoke-RestMethod "$api/orders/$($order.id)/approve" -Headers $checker -Method Post
 Invoke-RestMethod "$api/orders/$($order.id)/checkout" -Headers $checker -Method Post
+Invoke-RestMethod "$api/orders/$($order.id)/status" -Headers $checker -Method Patch -ContentType 'application/json' -Body '{"status":"COMPLETED"}'
 Invoke-RestMethod "$api/inventory/$($stock.id)" -Headers $checker
 ```
 
@@ -159,5 +187,5 @@ Use a new SKU when repeating.
 
 Integration tests verify JPA cascade/orphans, draft CRUD, master-detail approval,
 real HTTP Basic credentials, unauthorized/forbidden requests, checkout protection,
-and transactional stock rollback.
+transactional stock rollback, all lifecycle states, and one-time stock release.
 

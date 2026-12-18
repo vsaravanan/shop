@@ -152,11 +152,42 @@ public class ShopService {
     @Transactional
     @PreAuthorize("hasRole('CHECKER')")
     public OrderResponse checkout(Long id) {
-        var order = orders.lockById(id).orElseThrow(() -> notFound("Order", id));
-        if (order.getStatus() != OrderStatus.APPROVED || order.getApprovalFlag() != ApprovalFlag.APPROVED) {
-            throw conflict("Only approved orders can be checked out");
+        return applyTransition(lockOrder(id), OrderStatus.PROCESSING);
+    }
+
+    @Transactional
+    @PreAuthorize("hasRole('CHECKER')")
+    public OrderResponse updateOrderStatus(Long id, OrderStatusUpdate request) {
+        return applyTransition(lockOrder(id), request.status());
+    }
+
+    private ShopOrder lockOrder(Long id) {
+        return orders.lockById(id).orElseThrow(() -> notFound("Order", id));
+    }
+
+    private OrderResponse applyTransition(ShopOrder order, OrderStatus target) {
+        var current = order.getStatus();
+        if (!current.canTransitionTo(target)) {
+            throw conflict("Invalid order status transition: " + current + " -> " + target);
         }
 
+        // A checker can cancel an unapproved draft, but all other lifecycle
+        // operations must follow the dedicated checker approval step.
+        if (current != OrderStatus.DRAFT && order.getApprovalFlag() != ApprovalFlag.APPROVED) {
+            throw conflict("Order must be approved before processing");
+        }
+
+        if (target == OrderStatus.PROCESSING) {
+            adjustStock(order, false);
+        } else if (current == OrderStatus.PROCESSING
+                && (target == OrderStatus.CANCELLED || target == OrderStatus.FAILED)) {
+            adjustStock(order, true);
+        }
+        order.transitionTo(target);
+        return OrderResponse.from(order);
+    }
+
+    private void adjustStock(ShopOrder order, boolean release) {
         // Lock inventory rows in consistent product-ID order to prevent overselling.
         var sortedItems = order.getItems().stream()
                 .sorted(Comparator.comparing(item -> item.getProduct().getId())).toList();
@@ -166,14 +197,16 @@ public class ShopService {
             if (stock.getApprovalFlag() != ApprovalFlag.APPROVED) {
                 throw conflict("Inventory has not been approved for product " + item.getProduct().getId());
             }
-            if (stock.getQuantity() < item.getQuantity()) {
-                throw conflict("Insufficient stock for product " + item.getProduct().getId());
+            if (release) {
+                stock.setQuantity(Math.addExact(stock.getQuantity(), item.getQuantity()));
+            } else {
+                if (stock.getQuantity() < item.getQuantity()) {
+                    throw conflict("Insufficient stock for product " + item.getProduct().getId());
+                }
+                stock.setQuantity(stock.getQuantity() - item.getQuantity());
             }
-            stock.setQuantity(stock.getQuantity() - item.getQuantity());
         }
-        order.markCheckedOut();
-        // One transaction commits all inventory deductions and the status, or rolls all back.
-        return OrderResponse.from(order);
+        // Stock changes and the order status are committed or rolled back together.
     }
 
     @Transactional

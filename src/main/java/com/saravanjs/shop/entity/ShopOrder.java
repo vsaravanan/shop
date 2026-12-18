@@ -48,7 +48,12 @@ public class ShopOrder {
         items.forEach(OrderItem::approve);
     }
 
-    public void markCheckedOut() { this.status = OrderStatus.CHECKED_OUT; }
+    public void transitionTo(OrderStatus target) {
+        if (!status.canTransitionTo(target)) {
+            throw new IllegalStateException("Invalid order status transition: " + status + " -> " + target);
+        }
+        status = target;
+    }
 
     public ShopOrder(String customerName) {
         this.customerName = customerName;

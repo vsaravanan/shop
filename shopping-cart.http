@@ -53,9 +53,44 @@ Content-Type: application/json
 
 {"quantity":1}
 
-### CHECKER: checkout
+### CHECKER: pending
+PATCH {{base}}/orders/1/status
+Authorization: {{checker}}
+Content-Type: application/json
+
+{"status":"PENDING"}
+
+### CHECKER: place on hold
+PATCH {{base}}/orders/1/status
+Authorization: {{checker}}
+Content-Type: application/json
+
+{"status":"ON_HOLD"}
+
+### CHECKER: resume pending
+PATCH {{base}}/orders/1/status
+Authorization: {{checker}}
+Content-Type: application/json
+
+{"status":"PENDING"}
+
+### CHECKER: checkout (PROCESSING)
 POST {{base}}/orders/1/checkout
 Authorization: {{checker}}
+
+### CHECKER: complete
+PATCH {{base}}/orders/1/status
+Authorization: {{checker}}
+Content-Type: application/json
+
+{"status":"COMPLETED"}
+
+### CHECKER: mark refunded only when confirmed externally
+PATCH {{base}}/orders/1/status
+Authorization: {{checker}}
+Content-Type: application/json
+
+{"status":"REFUNDED"}
 
 ### CHECKER: check order and stock
 GET {{base}}/orders/1
