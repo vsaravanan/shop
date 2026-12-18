@@ -16,7 +16,7 @@ public class OpenApiConfig {
     OpenAPI shoppingCartApi(Environment environment) {
         if (environment.matchesProfiles("local-noauth")) {
             return new OpenAPI().info(new Info().title("Shopping Cart API - Local Test Mode").version("1.0")
-                    .description("Local testing only: no login or role checks. All writes are audited as system."));
+                    .description("Local testing only: no login or role checks. All writes are audited as System."));
         }
         return new OpenAPI()
                 .info(new Info().title("Shopping Cart API").version("1.0")
@@ -32,7 +32,7 @@ public class OpenApiConfig {
     OpenApiCustomizer documentRoles(Environment environment) {
         return api -> api.getPaths().forEach((path, item) -> item.readOperationsMap().forEach((method, operation) -> {
             if (environment.matchesProfiles("local-noauth")) {
-                operation.setDescription("Local testing mode: no login required; updates are audited as system.");
+                operation.setDescription("Local testing mode: no login required; updates are audited as System.");
                 return;
             }
             String roles = switch (method) {

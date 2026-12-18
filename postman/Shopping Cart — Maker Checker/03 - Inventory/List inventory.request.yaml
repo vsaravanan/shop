@@ -1,0 +1,21 @@
+$kind: http-request
+description: MAKER — expected HTTP 200.
+url: "{{baseUrl}}/api/inventory"
+method: GET
+headers:
+  Accept: application/json
+auth:
+  type: basic
+  credentials:
+    username: "{{makerUsername}}"
+    password: "{{makerPassword}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("HTTP 200", () => pm.response.to.have.status(200));
+      if (pm.response.code === 200) {
+          const data = pm.response.json();
+          pm.test("Returns a list", () => { pm.expect(data).to.be.an('array'); });
+      }
+    language: text/javascript
+order: 1000

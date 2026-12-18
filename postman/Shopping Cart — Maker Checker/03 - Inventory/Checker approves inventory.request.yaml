@@ -1,0 +1,24 @@
+$kind: http-request
+description: CHECKER — expected HTTP 200.
+url: "{{baseUrl}}/api/inventory/{{inventoryId}}/approve"
+method: POST
+headers:
+  Accept: application/json
+auth:
+  type: basic
+  credentials:
+    username: "{{checkerUsername}}"
+    password: "{{checkerPassword}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("HTTP 200", () => pm.response.to.have.status(200));
+      if (pm.response.code === 200) {
+          const data = pm.response.json();
+          pm.test("approvalFlag = APPROVED", () => { pm.expect(data.approvalFlag).to.eql("APPROVED"); });
+          pm.test("updatedBy = rakesh", () => { pm.expect(data.updatedBy).to.eql("rakesh"); });
+          pm.test("updatedAt populated", () => { pm.expect(data.updatedAt).to.be.a('string'); });
+          pm.test("quantity = 20", () => { pm.expect(data.quantity).to.eql(20); });
+      }
+    language: text/javascript
+order: 6000

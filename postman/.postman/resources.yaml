@@ -1,0 +1,9 @@
+# Use this workspace to collaborate
+workspace:
+  id: ""
+
+localResources:
+  collections:
+    - ../Shopping Cart — Maker Checker
+  environments:
+    - ../ShoppingCart.local.postman_environment.json

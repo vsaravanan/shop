@@ -1,0 +1,12 @@
+name: Shopping Cart - Local
+values:
+  - key: baseUrl
+    value: 'http://localhost:8080'
+  - key: makerUsername
+    value: kannan
+  - key: checkerUsername
+    value: rakesh
+  - key: makerPassword
+    value: ''
+  - key: checkerPassword
+    value: ''

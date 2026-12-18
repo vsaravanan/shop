@@ -25,7 +25,7 @@ public class JpaAuditConfig {
     @Bean
     AuditorAware<String> currentAuditor(Environment environment) {
         if (environment.matchesProfiles("local-noauth")) {
-            return () -> Optional.of("system");
+            return () -> Optional.of("System");
         }
         return () -> Optional.ofNullable(SecurityContextHolder.getContext().getAuthentication())
                 .filter(Authentication::isAuthenticated)

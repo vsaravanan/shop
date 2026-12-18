@@ -35,6 +35,7 @@ public class InventoryController {
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable Long id) { service.deleteInventory(id); }
+
     @PostMapping("/{id}/approve")
     public InventoryResponse approve(@PathVariable Long id) {
         return service.approveInventory(id);

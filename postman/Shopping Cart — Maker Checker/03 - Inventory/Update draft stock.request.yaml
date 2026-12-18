@@ -1,0 +1,31 @@
+$kind: http-request
+description: MAKER — expected HTTP 200.
+url: "{{baseUrl}}/api/inventory/{{inventoryId}}"
+method: PUT
+headers:
+  Accept: application/json
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "quantity": 15
+    }
+auth:
+  type: basic
+  credentials:
+    username: "{{makerUsername}}"
+    password: "{{makerPassword}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("HTTP 200", () => pm.response.to.have.status(200));
+      if (pm.response.code === 200) {
+          const data = pm.response.json();
+          pm.test("quantity = 15", () => { pm.expect(data.quantity).to.eql(15); });
+          pm.test("approvalFlag = DRAFT", () => { pm.expect(data.approvalFlag).to.eql("DRAFT"); });
+          pm.test("updatedBy = kannan", () => { pm.expect(data.updatedBy).to.eql("kannan"); });
+          pm.test("updatedAt populated", () => { pm.expect(data.updatedAt).to.be.a('string'); });
+      }
+    language: text/javascript
+order: 3000

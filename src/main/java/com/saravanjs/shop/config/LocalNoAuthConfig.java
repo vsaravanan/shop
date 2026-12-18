@@ -32,7 +32,7 @@ public class LocalNoAuthConfig {
         if (!"127.0.0.1".equals(address)) {
             throw new IllegalStateException("local-noauth requires server.address=127.0.0.1");
         }
-        log.warn("LOCAL TEST MODE: authentication and role checks are disabled; writes are audited as system.");
+        log.warn("LOCAL TEST MODE: authentication and role checks are disabled; writes are audited as System.");
         return http
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/**", "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs", "/v3/api-docs/**")

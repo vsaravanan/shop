@@ -1,0 +1,1950 @@
+{
+  "info": {
+    "name": "Shopping Cart - System (No Auth)",
+    "description": "Standalone local-noauth collection. No environment, login or password needed. Collection variables store the local base URL, userId (System) and generated IDs. Run all folders in order. Tests create/delete only their own drafts and retain approved records and terminal orders. System is assigned by server-side auditing, not client input. Approval endpoints are necessary for the existing business-state constraints.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "noauth"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8080",
+      "type": "string"
+    },
+    {
+      "key": "userId",
+      "value": "System",
+      "type": "string"
+    },
+    {
+      "key": "productId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "productSku",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "inventoryId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "orderId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "itemId",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "01 - Product CRUD",
+      "description": "Run in order. Creates a disposable draft, then an approved product for dependent inventory and orders.",
+      "item": [
+        {
+          "name": "Create Product",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "if (pm.response.code === 201) {",
+                  "    const data = pm.response.json();",
+                  "    pm.test(\"Verify approvalFlag\", () => { pm.expect(data.approvalFlag).to.eql(\"DRAFT\"); });",
+                  "    pm.test(\"User is System\", () => { pm.expect(data.updatedBy).to.eql(pm.collectionVariables.get('userId')); });",
+                  "    pm.test(\"Audit timestamp exists\", () => { pm.expect(data.updatedAt).to.be.a('string'); });",
+                  "    pm.collectionVariables.set(\"productId\", data.id);",
+                  "    pm.collectionVariables.set(\"productSku\", data.sku);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/products",
+            "description": "No authentication. Expected HTTP 201.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sku\": \"SYS-{{$guid}}\",\n  \"name\": \"System Test Product\",\n  \"price\": 20\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Update Product",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "    const data = pm.response.json();",
+                  "    pm.test(\"Verify price\", () => { pm.expect(data.price).to.eql(25); });",
+                  "    pm.test(\"Verify name\", () => { pm.expect(data.name).to.eql(\"System Test Product Updated\"); });",
+                  "    pm.test(\"User is System\", () => { pm.expect(data.updatedBy).to.eql(pm.collectionVariables.get('userId')); });",
+                  "    pm.test(\"Audit timestamp exists\", () => { pm.expect(data.updatedAt).to.be.a('string'); });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/products/{{productId}}",
+            "description": "No authentication. Expected HTTP 200.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sku\": \"{{productSku}}\",\n  \"name\": \"System Test Product Updated\",\n  \"price\": 25\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get All Products",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "    const data = pm.response.json();",
+                  "    pm.test(\"Returns a list\", () => { pm.expect(data).to.be.an('array'); });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/products",
+            "description": "No authentication. Expected HTTP 200."
+          },
+          "response": []
+        },
+        {
+          "name": "Get One Product",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "    const data = pm.response.json();",
+                  "    pm.test(\"Verify price\", () => { pm.expect(data.price).to.eql(25); });",
+                  "    pm.test(\"User is System\", () => { pm.expect(data.updatedBy).to.eql(pm.collectionVariables.get('userId')); });",
+                  "    pm.test(\"Audit timestamp exists\", () => { pm.expect(data.updatedAt).to.be.a('string'); });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/products/{{productId}}",
+            "description": "No authentication. Expected HTTP 200."
+          },
+          "response": []
+        },
+        {
+          "name": "Delete Product",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/products/{{productId}}",
+            "description": "No authentication. Expected HTTP 204."
+          },
+          "response": []
+        },
+        {
+          "name": "Verify Product Deleted",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/products/{{productId}}",
+            "description": "No authentication. Expected HTTP 404."
+          },
+          "response": []
+        },
+        {
+          "name": "Create Product for Inventory and Orders",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "if (pm.response.code === 201) {",
+                  "    const data = pm.response.json();",
+                  "    pm.test(\"User is System\", () => { pm.expect(data.updatedBy).to.eql(pm.collectionVariables.get('userId')); });",
+                  "    pm.test(\"Audit timestamp exists\", () => { pm.expect(data.updatedAt).to.be.a('string'); });",
+                  "    pm.collectionVariables.set(\"productId\", data.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/products",
+            "description": "No authentication. Expected HTTP 201.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sku\": \"SYS-{{$guid}}\",\n  \"name\": \"System Checkout Product\",\n  \"price\": 25\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Set Product Approved",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "    const data = pm.response.json();",
+                  "    pm.test(\"Verify approvalFlag\", () => { pm.expect(data.approvalFlag).to.eql(\"APPROVED\"); });",
+                  "    pm.test(\"User is System\", () => { pm.expect(data.updatedBy).to.eql(pm.collectionVariables.get('userId')); });",
+                  "    pm.test(\"Audit timestamp exists\", () => { pm.expect(data.updatedAt).to.be.a('string'); });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/products/{{productId}}/approve",
+            "description": "Required business state before creating inventory or order details. No maker/checker login."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "02 - Inventory CRUD",
+      "description": "Uses the product from folder 01. Deletes the disposable stock row before creating stock for checkout.",
+      "item": [
+        {
+          "name": "Create Inventory",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "if (pm.response.code === 201) {",
+                  "    const data = pm.response.json();",
+                  "    pm.test(\"Verify quantity\", () => { pm.expect(data.quantity).to.eql(10); });",
+                  "    pm.test(\"User is System\", () => { pm.expect(data.updatedBy).to.eql(pm.collectionVariables.get('userId')); });",
+                  "    pm.test(\"Audit timestamp exists\", () => { pm.expect(data.updatedAt).to.be.a('string'); });",
+                  "    pm.collectionVariables.set(\"inventoryId\", data.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/inventory",
+            "description": "No authentication. Expected HTTP 201.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"productId\": {{productId}},\n  \"quantity\": 10\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Update Inventory",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "    const data = pm.response.json();",
+                  "    pm.test(\"Verify quantity\", () => { pm.expect(data.quantity).to.eql(15); });",
+                  "    pm.test(\"User is System\", () => { pm.expect(data.updatedBy).to.eql(pm.collectionVariables.get('userId')); });",
+                  "    pm.test(\"Audit timestamp exists\", () => { pm.expect(data.updatedAt).to.be.a('string'); });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/inventory/{{inventoryId}}",
+            "description": "No authentication. Expected HTTP 200.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"quantity\": 15\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get All Inventory",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "    const data = pm.response.json();",
+                  "    pm.test(\"Returns a list\", () => { pm.expect(data).to.be.an('array'); });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/inventory",
+            "description": "No authentication. Expected HTTP 200."
+          },
+          "response": []
+        },
+        {
+          "name": "Get One Inventory",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "    const data = pm.response.json();",
+                  "    pm.test(\"Verify quantity\", () => { pm.expect(data.quantity).to.eql(15); });",
+                  "    pm.test(\"User is System\", () => { pm.expect(data.updatedBy).to.eql(pm.collectionVariables.get('userId')); });",
+                  "    pm.test(\"Audit timestamp exists\", () => { pm.expect(data.updatedAt).to.be.a('string'); });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/inventory/{{inventoryId}}",
+            "description": "No authentication. Expected HTTP 200."
+          },
+          "response": []
+        },
+        {
+          "name": "Delete Inventory",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/inventory/{{inventoryId}}",
+            "description": "No authentication. Expected HTTP 204."
+          },
+          "response": []
+        },
+        {
+          "name": "Verify Inventory Deleted",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/inventory/{{inventoryId}}",
+            "description": "No authentication. Expected HTTP 404."
+          },
+          "response": []
+        },
+        {
+          "name": "Create Inventory for Checkout",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "if (pm.response.code === 201) {",
+                  "    const data = pm.response.json();",
+                  "    pm.test(\"User is System\", () => { pm.expect(data.updatedBy).to.eql(pm.collectionVariables.get('userId')); });",
+                  "    pm.test(\"Audit timestamp exists\", () => { pm.expect(data.updatedAt).to.be.a('string'); });",
+                  "    pm.collectionVariables.set(\"inventoryId\", data.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/inventory",
+            "description": "No authentication. Expected HTTP 201.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"productId\": {{productId}},\n  \"quantity\": 20\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Set Inventory Approved",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "    const data = pm.response.json();",
+                  "    pm.test(\"Verify approvalFlag\", () => { pm.expect(data.approvalFlag).to.eql(\"APPROVED\"); });",
+                  "    pm.test(\"User is System\", () => { pm.expect(data.updatedBy).to.eql(pm.collectionVariables.get('userId')); });",
+                  "    pm.test(\"Audit timestamp exists\", () => { pm.expect(data.updatedAt).to.be.a('string'); });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/inventory/{{inventoryId}}/approve",
+            "description": "Required business state for checkout, using System without login."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "03 - ShopOrder and OrderItem CRUD",
+      "description": "Uses a disposable master/detail order and covers CRUD for the master and nested detail.",
+      "item": [
+        {
+          "name": "Create ShopOrder",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "if (pm.response.code === 201) {",
+                  "    const data = pm.response.json();",
+                  "    pm.test(\"Verify status\", () => { pm.expect(data.status).to.eql(\"DRAFT\"); });",
+                  "    pm.test(\"Verify total\", () => { pm.expect(data.total).to.eql(25); });",
+                  "    pm.test(\"User is System\", () => { pm.expect(data.updatedBy).to.eql(pm.collectionVariables.get('userId')); });",
+                  "    pm.test(\"Audit timestamp exists\", () => { pm.expect(data.updatedAt).to.be.a('string'); });",
+                  "    pm.collectionVariables.set(\"orderId\", data.id);",
+                  "    pm.collectionVariables.set(\"itemId\", data.items[0].id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/orders",
+            "description": "No authentication. Expected HTTP 201.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerName\": \"System Test Customer\",\n  \"items\": [\n    {\n      \"productId\": {{productId}},\n      \"quantity\": 1\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Update ShopOrder",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "    const data = pm.response.json();",
+                  "    pm.test(\"Verify customerName\", () => { pm.expect(data.customerName).to.eql(\"System Test Customer Updated\"); });",
+                  "    pm.test(\"User is System\", () => { pm.expect(data.updatedBy).to.eql(pm.collectionVariables.get('userId')); });",
+                  "    pm.test(\"Audit timestamp exists\", () => { pm.expect(data.updatedAt).to.be.a('string'); });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/orders/{{orderId}}",
+            "description": "No authentication. Expected HTTP 200.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerName\": \"System Test Customer Updated\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get All ShopOrders",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "    const data = pm.response.json();",
+                  "    pm.test(\"Returns a list\", () => { pm.expect(data).to.be.an('array'); });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/orders",
+            "description": "No authentication. Expected HTTP 200."
+          },
+          "response": []
+        },
+        {
+          "name": "Get One ShopOrder",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "    const data = pm.response.json();",
+                  "    pm.test(\"Verify total\", () => { pm.expect(data.total).to.eql(25); });",
+                  "    pm.test(\"User is System\", () => { pm.expect(data.updatedBy).to.eql(pm.collectionVariables.get('userId')); });",
+                  "    pm.test(\"Audit timestamp exists\", () => { pm.expect(data.updatedAt).to.be.a('string'); });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/orders/{{orderId}}",
+            "description": "No authentication. Expected HTTP 200."
+          },
+          "response": []
+        },
+        {
+          "name": "Get All OrderItems",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "    const data = pm.response.json();",
+                  "    pm.test(\"Returns a list\", () => { pm.expect(data).to.be.an('array'); });",
+                  "    pm.test(\"One detail\", () => { pm.expect(data).to.have.lengthOf(1); });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/orders/{{orderId}}/items",
+            "description": "No authentication. Expected HTTP 200."
+          },
+          "response": []
+        },
+        {
+          "name": "Get One OrderItem",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "    const data = pm.response.json();",
+                  "    pm.test(\"Verify quantity\", () => { pm.expect(data.quantity).to.eql(1); });",
+                  "    pm.test(\"User is System\", () => { pm.expect(data.updatedBy).to.eql(pm.collectionVariables.get('userId')); });",
+                  "    pm.test(\"Audit timestamp exists\", () => { pm.expect(data.updatedAt).to.be.a('string'); });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/orders/{{orderId}}/items/{{itemId}}",
+            "description": "No authentication. Expected HTTP 200."
+          },
+          "response": []
+        },
+        {
+          "name": "Update OrderItem",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "    const data = pm.response.json();",
+                  "    pm.test(\"Verify quantity\", () => { pm.expect(data.quantity).to.eql(3); });",
+                  "    pm.test(\"Verify subtotal\", () => { pm.expect(data.subtotal).to.eql(75); });",
+                  "    pm.test(\"User is System\", () => { pm.expect(data.updatedBy).to.eql(pm.collectionVariables.get('userId')); });",
+                  "    pm.test(\"Audit timestamp exists\", () => { pm.expect(data.updatedAt).to.be.a('string'); });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/orders/{{orderId}}/items/{{itemId}}",
+            "description": "No authentication. Expected HTTP 200.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"quantity\": 3\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Delete OrderItem",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/orders/{{orderId}}/items/{{itemId}}",
+            "description": "No authentication. Expected HTTP 204."
+          },
+          "response": []
+        },
+        {
+          "name": "Verify OrderItem Deleted",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/orders/{{orderId}}/items/{{itemId}}",
+            "description": "No authentication. Expected HTTP 404."
+          },
+          "response": []
+        },
+        {
+          "name": "Create OrderItem",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "if (pm.response.code === 201) {",
+                  "    const data = pm.response.json();",
+                  "    pm.test(\"Verify subtotal\", () => { pm.expect(data.subtotal).to.eql(50); });",
+                  "    pm.test(\"No detail approval flag\", () => { pm.expect(data).not.to.have.property('approvalFlag'); });",
+                  "    pm.test(\"User is System\", () => { pm.expect(data.updatedBy).to.eql(pm.collectionVariables.get('userId')); });",
+                  "    pm.test(\"Audit timestamp exists\", () => { pm.expect(data.updatedAt).to.be.a('string'); });",
+                  "    pm.collectionVariables.set(\"itemId\", data.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/orders/{{orderId}}/items",
+            "description": "No authentication. Expected HTTP 201.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"productId\": {{productId}},\n  \"quantity\": 2\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Delete ShopOrder",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/orders/{{orderId}}",
+            "description": "No authentication. Expected HTTP 204."
+          },
+          "response": []
+        },
+        {
+          "name": "Verify ShopOrder Deleted",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/orders/{{orderId}}",
+            "description": "No authentication. Expected HTTP 404."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "04 - Change OrderStatus",
+      "description": "All nine statuses. Use legal transitions only. Approval is a required business operation, not a login or role check.",
+      "item": [
+        {
+          "name": "Create Draft Order",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "if (pm.response.code === 201) {",
+                  "    const data = pm.response.json();",
+                  "    pm.test(\"Verify status\", () => { pm.expect(data.status).to.eql(\"DRAFT\"); });",
+                  "    pm.test(\"User is System\", () => { pm.expect(data.updatedBy).to.eql(pm.collectionVariables.get('userId')); });",
+                  "    pm.test(\"Audit timestamp exists\", () => { pm.expect(data.updatedAt).to.be.a('string'); });",
+                  "    pm.collectionVariables.set(\"orderId\", data.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/orders",
+            "description": "No authentication. Expected HTTP 201.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerName\": \"System Lifecycle Customer\",\n  \"items\": [\n    {\n      \"productId\": {{productId}},\n      \"quantity\": 2\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Change to Approved",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "    const data = pm.response.json();",
+                  "    pm.test(\"Verify status\", () => { pm.expect(data.status).to.eql(\"APPROVED\"); });",
+                  "    pm.test(\"Verify approvalFlag\", () => { pm.expect(data.approvalFlag).to.eql(\"APPROVED\"); });",
+                  "    pm.test(\"User is System\", () => { pm.expect(data.updatedBy).to.eql(pm.collectionVariables.get('userId')); });",
+                  "    pm.test(\"Audit timestamp exists\", () => { pm.expect(data.updatedAt).to.be.a('string'); });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/orders/{{orderId}}/approve",
+            "description": "No authentication. Expected HTTP 200."
+          },
+          "response": []
+        },
+        {
+          "name": "Change to Pending",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "    const data = pm.response.json();",
+                  "    pm.test(\"Verify status\", () => { pm.expect(data.status).to.eql(\"PENDING\"); });",
+                  "    pm.test(\"User is System\", () => { pm.expect(data.updatedBy).to.eql(pm.collectionVariables.get('userId')); });",
+                  "    pm.test(\"Audit timestamp exists\", () => { pm.expect(data.updatedAt).to.be.a('string'); });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/orders/{{orderId}}/status",
+            "description": "No authentication. Expected HTTP 200.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"PENDING\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Change to OnHold",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "    const data = pm.response.json();",
+                  "    pm.test(\"Verify status\", () => { pm.expect(data.status).to.eql(\"ON_HOLD\"); });",
+                  "    pm.test(\"User is System\", () => { pm.expect(data.updatedBy).to.eql(pm.collectionVariables.get('userId')); });",
+                  "    pm.test(\"Audit timestamp exists\", () => { pm.expect(data.updatedAt).to.be.a('string'); });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/orders/{{orderId}}/status",
+            "description": "No authentication. Expected HTTP 200.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"ON_HOLD\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Release Hold to Pending",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "    const data = pm.response.json();",
+                  "    pm.test(\"Verify status\", () => { pm.expect(data.status).to.eql(\"PENDING\"); });",
+                  "    pm.test(\"User is System\", () => { pm.expect(data.updatedBy).to.eql(pm.collectionVariables.get('userId')); });",
+                  "    pm.test(\"Audit timestamp exists\", () => { pm.expect(data.updatedAt).to.be.a('string'); });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/orders/{{orderId}}/status",
+            "description": "No authentication. Expected HTTP 200.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"PENDING\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Change to Processing",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "    const data = pm.response.json();",
+                  "    pm.test(\"Verify status\", () => { pm.expect(data.status).to.eql(\"PROCESSING\"); });",
+                  "    pm.test(\"User is System\", () => { pm.expect(data.updatedBy).to.eql(pm.collectionVariables.get('userId')); });",
+                  "    pm.test(\"Audit timestamp exists\", () => { pm.expect(data.updatedAt).to.be.a('string'); });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/orders/{{orderId}}/status",
+            "description": "No authentication. Expected HTTP 200.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"PROCESSING\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Verify Inventory Deduction",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "    const data = pm.response.json();",
+                  "    pm.test(\"Verify quantity\", () => { pm.expect(data.quantity).to.eql(18); });",
+                  "    pm.test(\"User is System\", () => { pm.expect(data.updatedBy).to.eql(pm.collectionVariables.get('userId')); });",
+                  "    pm.test(\"Audit timestamp exists\", () => { pm.expect(data.updatedAt).to.be.a('string'); });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/inventory/{{inventoryId}}",
+            "description": "No authentication. Expected HTTP 200."
+          },
+          "response": []
+        },
+        {
+          "name": "Change to Completed",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "    const data = pm.response.json();",
+                  "    pm.test(\"Verify status\", () => { pm.expect(data.status).to.eql(\"COMPLETED\"); });",
+                  "    pm.test(\"User is System\", () => { pm.expect(data.updatedBy).to.eql(pm.collectionVariables.get('userId')); });",
+                  "    pm.test(\"Audit timestamp exists\", () => { pm.expect(data.updatedAt).to.be.a('string'); });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/orders/{{orderId}}/status",
+            "description": "No authentication. Expected HTTP 200.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"COMPLETED\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Change to Refunded",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "    const data = pm.response.json();",
+                  "    pm.test(\"Verify status\", () => { pm.expect(data.status).to.eql(\"REFUNDED\"); });",
+                  "    pm.test(\"User is System\", () => { pm.expect(data.updatedBy).to.eql(pm.collectionVariables.get('userId')); });",
+                  "    pm.test(\"Audit timestamp exists\", () => { pm.expect(data.updatedAt).to.be.a('string'); });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/orders/{{orderId}}/status",
+            "description": "No authentication. Expected HTTP 200.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"REFUNDED\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Create Order for CANCELLED",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "if (pm.response.code === 201) {",
+                  "    const data = pm.response.json();",
+                  "    pm.test(\"Verify status\", () => { pm.expect(data.status).to.eql(\"DRAFT\"); });",
+                  "    pm.test(\"User is System\", () => { pm.expect(data.updatedBy).to.eql(pm.collectionVariables.get('userId')); });",
+                  "    pm.test(\"Audit timestamp exists\", () => { pm.expect(data.updatedAt).to.be.a('string'); });",
+                  "    pm.collectionVariables.set(\"orderId\", data.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/orders",
+            "description": "No authentication. Expected HTTP 201.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerName\": \"System CANCELLED Test\",\n  \"items\": [\n    {\n      \"productId\": {{productId}},\n      \"quantity\": 3\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Approve CANCELLED Scenario",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "    const data = pm.response.json();",
+                  "    pm.test(\"Verify status\", () => { pm.expect(data.status).to.eql(\"APPROVED\"); });",
+                  "    pm.test(\"User is System\", () => { pm.expect(data.updatedBy).to.eql(pm.collectionVariables.get('userId')); });",
+                  "    pm.test(\"Audit timestamp exists\", () => { pm.expect(data.updatedAt).to.be.a('string'); });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/orders/{{orderId}}/approve",
+            "description": "No authentication. Expected HTTP 200."
+          },
+          "response": []
+        },
+        {
+          "name": "Checkout CANCELLED Scenario",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "    const data = pm.response.json();",
+                  "    pm.test(\"Verify status\", () => { pm.expect(data.status).to.eql(\"PROCESSING\"); });",
+                  "    pm.test(\"User is System\", () => { pm.expect(data.updatedBy).to.eql(pm.collectionVariables.get('userId')); });",
+                  "    pm.test(\"Audit timestamp exists\", () => { pm.expect(data.updatedAt).to.be.a('string'); });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/orders/{{orderId}}/checkout",
+            "description": "No authentication. Expected HTTP 200."
+          },
+          "response": []
+        },
+        {
+          "name": "Change to Cancelled",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "    const data = pm.response.json();",
+                  "    pm.test(\"Verify status\", () => { pm.expect(data.status).to.eql(\"CANCELLED\"); });",
+                  "    pm.test(\"User is System\", () => { pm.expect(data.updatedBy).to.eql(pm.collectionVariables.get('userId')); });",
+                  "    pm.test(\"Audit timestamp exists\", () => { pm.expect(data.updatedAt).to.be.a('string'); });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/orders/{{orderId}}/status",
+            "description": "No authentication. Expected HTTP 200.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"CANCELLED\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Verify Stock Restored after CANCELLED",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "    const data = pm.response.json();",
+                  "    pm.test(\"Verify quantity\", () => { pm.expect(data.quantity).to.eql(18); });",
+                  "    pm.test(\"User is System\", () => { pm.expect(data.updatedBy).to.eql(pm.collectionVariables.get('userId')); });",
+                  "    pm.test(\"Audit timestamp exists\", () => { pm.expect(data.updatedAt).to.be.a('string'); });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/inventory/{{inventoryId}}",
+            "description": "No authentication. Expected HTTP 200."
+          },
+          "response": []
+        },
+        {
+          "name": "Create Order for FAILED",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "if (pm.response.code === 201) {",
+                  "    const data = pm.response.json();",
+                  "    pm.test(\"Verify status\", () => { pm.expect(data.status).to.eql(\"DRAFT\"); });",
+                  "    pm.test(\"User is System\", () => { pm.expect(data.updatedBy).to.eql(pm.collectionVariables.get('userId')); });",
+                  "    pm.test(\"Audit timestamp exists\", () => { pm.expect(data.updatedAt).to.be.a('string'); });",
+                  "    pm.collectionVariables.set(\"orderId\", data.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/orders",
+            "description": "No authentication. Expected HTTP 201.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerName\": \"System FAILED Test\",\n  \"items\": [\n    {\n      \"productId\": {{productId}},\n      \"quantity\": 3\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Approve FAILED Scenario",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "    const data = pm.response.json();",
+                  "    pm.test(\"Verify status\", () => { pm.expect(data.status).to.eql(\"APPROVED\"); });",
+                  "    pm.test(\"User is System\", () => { pm.expect(data.updatedBy).to.eql(pm.collectionVariables.get('userId')); });",
+                  "    pm.test(\"Audit timestamp exists\", () => { pm.expect(data.updatedAt).to.be.a('string'); });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/orders/{{orderId}}/approve",
+            "description": "No authentication. Expected HTTP 200."
+          },
+          "response": []
+        },
+        {
+          "name": "Checkout FAILED Scenario",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "    const data = pm.response.json();",
+                  "    pm.test(\"Verify status\", () => { pm.expect(data.status).to.eql(\"PROCESSING\"); });",
+                  "    pm.test(\"User is System\", () => { pm.expect(data.updatedBy).to.eql(pm.collectionVariables.get('userId')); });",
+                  "    pm.test(\"Audit timestamp exists\", () => { pm.expect(data.updatedAt).to.be.a('string'); });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/orders/{{orderId}}/checkout",
+            "description": "No authentication. Expected HTTP 200."
+          },
+          "response": []
+        },
+        {
+          "name": "Change to Failed",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "    const data = pm.response.json();",
+                  "    pm.test(\"Verify status\", () => { pm.expect(data.status).to.eql(\"FAILED\"); });",
+                  "    pm.test(\"User is System\", () => { pm.expect(data.updatedBy).to.eql(pm.collectionVariables.get('userId')); });",
+                  "    pm.test(\"Audit timestamp exists\", () => { pm.expect(data.updatedAt).to.be.a('string'); });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/orders/{{orderId}}/status",
+            "description": "No authentication. Expected HTTP 200.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"FAILED\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Verify Stock Restored after FAILED",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "    const data = pm.response.json();",
+                  "    pm.test(\"Verify quantity\", () => { pm.expect(data.quantity).to.eql(18); });",
+                  "    pm.test(\"User is System\", () => { pm.expect(data.updatedBy).to.eql(pm.collectionVariables.get('userId')); });",
+                  "    pm.test(\"Audit timestamp exists\", () => { pm.expect(data.updatedAt).to.be.a('string'); });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/inventory/{{inventoryId}}",
+            "description": "No authentication. Expected HTTP 200."
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}

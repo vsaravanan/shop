@@ -7,8 +7,11 @@ how to run
 
 Go to Run "ShopApplication"
 Edit Environment variables
-include this
+include this if you need to authenticate
 SHOP_MAKER_PASSWORD=maker; SHOP_CHECKER_PASSWORD=checker
+if use want to bypass authenticate
+set this in program args
+--spring.profiles.active=local-noauth
 
 ## Stack
 
@@ -161,7 +164,7 @@ mvn spring-boot:run '-Dspring-boot.run.profiles=local-noauth'
 ```
 
 This profile does not require password variables, disables login and method-level
-role enforcement, and records `updatedBy=system` for new or changed rows.
+role enforcement, and records `updatedBy=System` for new or changed rows.
 Business rules (draft/approval, state transitions and stock checks) still apply.
 It refuses a web-server bind address other than 127.0.0.1 and rejects non-loopback
 and cross-origin requests. Never expose this profile through a proxy or deploy
@@ -169,6 +172,15 @@ it to shared environments. Use `local-noauth,demo` to populate an empty local
 database in this mode. To restore normal authentication, remove `local-noauth`
 and configure both passwords again. The existing Postman security assertions
 are intended for the normal secured profile, not this temporary mode.
+
+For temporary mode, import only `postman/ShoppingCart.System.postman_collection.json`.
+It has 47 requests and requires no Postman environment. The collection variables
+contain `baseUrl=http://127.0.0.1:8080`, `userId=System`, and automatically
+captured IDs. Run all four folders in order to test product, inventory, order,
+order detail CRUD, and all nine order statuses. Approval endpoints are called
+as System because approval remains a business-state requirement. Disposable
+drafts are deleted; approved records remain, so use a test database. Existing
+audit values are not modified retroactively.
 
 H2 data is kept in `data/shop.mv.db`. For an existing pre-approval database,
 back up your data and migrate products, inventory and orders to add and backfill approval_flag
