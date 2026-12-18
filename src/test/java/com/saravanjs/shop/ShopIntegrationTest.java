@@ -94,17 +94,19 @@ class ShopIntegrationTest {
         mvc.perform(post("/api/products").with(httpBasic("rakesh", CHECKER_PASSWORD))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
-                        {"sku":"HTTP","name":"HTTP product","price":25.50,"approvalFlag":"APPROVED","updatedBy":"spoofed"}
+                        {"sku":"HTTP","name":"HTTP product","price":25.50,"approvalFlag":"APPROVED","updatedBy":"spoofed","updatedAt":"2000-01-01T00:00:00Z"}
                         """))
                 .andExpect(status().isForbidden());
         mvc.perform(post("/api/products").with(httpBasic("kannan", MAKER_PASSWORD))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
-                        {"sku":"HTTP","name":"HTTP product","price":25.50,"approvalFlag":"APPROVED","updatedBy":"spoofed"}
+                        {"sku":"HTTP","name":"HTTP product","price":25.50,"approvalFlag":"APPROVED","updatedBy":"spoofed","updatedAt":"2000-01-01T00:00:00Z"}
                         """))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.approvalFlag").value("DRAFT"))
-                .andExpect(jsonPath("$.updatedBy").value("kannan"));
+                .andExpect(jsonPath("$.updatedBy").value("kannan"))
+                .andExpect(jsonPath("$.updatedAt").isString())
+                .andExpect(jsonPath("$.updatedAt").value(org.hamcrest.Matchers.not("2000-01-01T00:00:00Z")));
         mvc.perform(post("/api/products").with(httpBasic("kannan", MAKER_PASSWORD))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
@@ -380,6 +382,52 @@ class ShopIntegrationTest {
                 where TABLE_SCHEMA = 'PUBLIC' and COLUMN_NAME = 'UPDATED_BY'
                 """, String.class);
         assertThat(auditTables).containsExactlyInAnyOrder("PRODUCTS", "INVENTORY", "ORDERS", "ITEMS");
+        var timestampTables = jdbc.queryForList("""
+                select TABLE_NAME from INFORMATION_SCHEMA.COLUMNS
+                where TABLE_SCHEMA = 'PUBLIC' and COLUMN_NAME = 'UPDATED_AT'
+                """, String.class);
+        assertThat(timestampTables).containsExactlyInAnyOrder("PRODUCTS", "INVENTORY", "ORDERS", "ITEMS");
     }
+    @Test
+    void updatedAtRecordsRowInsertAndModificationWithoutTouchingReadOnlyRows() throws InterruptedException {
+        var p = draftProduct("AUDIT-TIME", "15.00");
+        assertThat(p.updatedAt()).isNotNull();
+        var initialProduct = shop.product(p.id()).updatedAt();
+        Thread.sleep(25); // Ensure the timestamp advances even on millisecond-resolution clocks.
+        checker();
+        var approvedProduct = shop.approveProduct(p.id());
+        assertThat(approvedProduct.updatedAt()).isAfter(initialProduct);
+
+        maker();
+        var stock = shop.createInventory(new InventoryRequest(p.id(), 10));
+        var order = shop.createOrder(new OrderRequest("Alice", List.of(new ItemRequest(p.id(), 2))));
+        var item = order.items().getFirst();
+        assertThat(stock.updatedAt()).isNotNull();
+        assertThat(order.updatedAt()).isNotNull();
+        assertThat(item.updatedAt()).isNotNull();
+        var itemBefore = shop.item(order.id(), item.id()).updatedAt();
+
+        Thread.sleep(25);
+        var modified = shop.updateItem(order.id(), item.id(), new ItemUpdate(3));
+        assertThat(modified.updatedAt()).isAfter(itemBefore);
+        var itemAfter = shop.item(order.id(), item.id()).updatedAt();
+        assertThat(shop.item(order.id(), item.id()).updatedAt()).isEqualTo(itemAfter);
+
+        checker();
+        Thread.sleep(25);
+        assertThat(shop.approveInventory(stock.id()).updatedAt()).isAfter(stock.updatedAt());
+        var approved = shop.approveOrder(order.id());
+        assertThat(approved.updatedAt()).isAfter(order.updatedAt());
+        assertThat(approved.items().getFirst().updatedAt()).isEqualTo(itemAfter);
+        assertThat(shop.item(order.id(), item.id()).updatedAt()).isEqualTo(itemAfter);
+
+        var approvedStockAt = shop.inventory(stock.id()).updatedAt();
+        Thread.sleep(25);
+        var processed = shop.checkout(order.id());
+        assertThat(processed.updatedAt()).isAfter(approved.updatedAt());
+        assertThat(shop.inventory(stock.id()).updatedAt()).isAfter(approvedStockAt);
+        assertThat(shop.item(order.id(), item.id()).updatedAt()).isEqualTo(itemAfter);
+    }
+
 }
 

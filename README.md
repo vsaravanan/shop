@@ -34,10 +34,10 @@ orders (MASTER)  1 ─── N  items (DETAIL)  N ─── 1  products
 
 | Table | Columns (simplified) |
 | --- | --- |
-| products | id, sku, name, price, approval_flag, updated_by |
-| inventory | id, product_id, quantity, approval_flag, updated_by |
-| orders | id, customer_name, status, created_at, approval_flag, updated_by |
-| items | id, order_id, product_id, quantity, unit_price, updated_by |
+| products | id, sku, name, price, approval_flag, updated_by, updated_at |
+| inventory | id, product_id, quantity, approval_flag, updated_by, updated_at |
+| orders | id, customer_name, status, created_at, approval_flag, updated_by, updated_at |
+| items | id, order_id, product_id, quantity, unit_price, updated_by, updated_at |
 
 Products, inventory and orders map the flag using `@Enumerated(EnumType.STRING)`
 to the `approval_flag` column. Supported values: `DRAFT` and `APPROVED`.
@@ -46,13 +46,15 @@ is returned as `approvalFlag` for those three entities. Items have no separate
 approval flag: their editability and eligibility for processing are determined
 by the master order's approval flag and status.
 
-Each of the four table rows also has an `updated_by` column exposed as
-`updatedBy` in API responses. The common mapped superclass uses Spring Data
-JPA `@LastModifiedBy` and an AuditorAware backed by the authenticated user.
+Each of the four table rows also has `updated_by` and `updated_at` columns
+exposed as `updatedBy` and `updatedAt` in API responses. The common mapped
+superclass uses Spring Data JPA `@LastModifiedBy` and `@LastModifiedDate`,
+with an AuditorAware backed by the authenticated user. The date is stored
+as an Instant and returned as an ISO-8601 UTC timestamp.
 The initial insert records the maker; a subsequent actual row update records
 who performed it (e.g. the checker on approval). This is the latest modifier,
 not an immutable creator or a historical audit trail. No client-supplied
-updatedBy is accepted. Reading a row does not change its audit value. Approval changes the master order row without updating detail rows; their updatedBy keeps the last user who actually edited them.
+updatedBy or updatedAt is accepted. Reading a row does not change either audit value. Approval changes the master order row without updating detail rows; their updatedBy and updatedAt keep the last user and time of an actual detail edit.
 
 ## Maker–Checker
 
@@ -142,7 +144,7 @@ The app requires the two passwords through environment variables; there are no d
 
 H2 data is kept in `data/shop.mv.db`. For an existing pre-approval database,
 back up your data and migrate products, inventory and orders to add and backfill approval_flag
-and update the order status constraint before starting. If upgrading from the previous version, migrate existing CHECKED_OUT rows to COMPLETED after confirming they were fulfilled, and expand the allowed status values. Existing rows also require adding and backfilling updated_by from known audit information (or a documented historical/unknown marker) before making the column NOT NULL. The new app is tested on
+and update the order status constraint before starting. If upgrading from the previous version, migrate existing CHECKED_OUT rows to COMPLETED after confirming they were fulfilled, and expand the allowed status values. Existing rows also require adding and backfilling updated_by and updated_at from known audit information (or a documented unknown user and migration timestamp if history is unavailable) before making the column NOT NULL. The new app is tested on
 a clean schema. Production should use controlled migrations and a managed database.
 
 If upgrading from a version where items had its own approval flag, back up the
