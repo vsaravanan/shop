@@ -157,6 +157,39 @@ ALTER TABLE items DROP COLUMN IF EXISTS approval_flag;
 
 Do not drop the approval_flag column from products, inventory or orders.
 
+## Sample data (demo profile)
+
+The optional demo profile populates a completely empty database through
+the existing Maker-Checker service methods and JPA auditing. It skips
+initialization if **any** of the four tables already contains data.
+The seed is transactional and is not repeated on subsequent starts.
+
+| Entity | Sample rows |
+| --- | ---: |
+| Products | 7 (6 approved, 1 draft) |
+| Inventory | 6 (5 approved, 1 draft) |
+| Orders | 9 (one in each order status) |
+| Items | 18 (two per order) |
+
+The data includes realistic product prices and quantities, draft and approved
+records, all nine order statuses, stock deductions/releases and populated
+updatedBy/updatedAt fields. Refunded is a simulated lifecycle status only.
+
+After setting both SHOP_*_PASSWORD environment variables as above, run:
+
+```powershell
+mvn spring-boot:run '-Dspring-boot.run.profiles=demo'
+# Or run the packaged application:
+java -jar target/shop-0.0.1-SNAPSHOT.jar --spring.profiles.active=demo
+# One-shot population (seeds the database, then closes the app gracefully):
+java -jar target/shop-0.0.1-SNAPSHOT.jar --spring.profiles.active=demo --shop.seed.exit=true --spring.main.web-application-type=none
+```
+
+Use a new empty database for the demo if your existing database contains
+real data. The default profile never inserts sample records automatically.
+The initializer uses trusted local startup fixture authorization only and
+does not expose a seeding or impersonation REST endpoint.
+
 ## REST endpoints
 
 Both roles can GET lists and individual records. Only Maker may POST creates,
